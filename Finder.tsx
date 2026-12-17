@@ -123,17 +123,23 @@ export function Finder({
   sites,
   now,
   busy,
+  onSelectionChange,
   request,
 }: {
   sites: Availability[];
   now: number;
   busy: boolean;
+  onSelectionChange: () => void;
   request: (site: string, size: number, family: boolean) => void;
 }) {
   const [start, move] = useState(0);
   const [count, edit] = useState("4");
   const [family, toggle] = useState(false);
-  const [picked, pick] = useState("");
+  const [picked, setPicked] = useState("");
+  function pick(site: string) {
+    onSelectionChange();
+    setPicked(site);
+  }
   const size = Number(count);
   const origin = origins[start];
   const matches = rank(sites, origin, size, family, now);
@@ -246,8 +252,10 @@ export function Finder({
           ) : (
             !eligible.length && (
               <div role="status">
-                No verified match for the entire group. Ask an operator to check
-                availability.
+                No verified match for the entire group.{" "}
+                {sites.every((s) => s.total < size)
+                  ? "The group exceeds the total capacity of every shelter."
+                  : "Ask an operator to check availability."}
               </div>
             )
           )}

@@ -1,6 +1,6 @@
 import { Finder } from "./Finder.tsx";
 import { ageLabel, catalog, type Availability } from "./matching.ts";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
@@ -127,6 +127,18 @@ function Workspace({ role }: { role: number }) {
   const [notice, notify] = useState("");
   const [error, warn] = useState("");
   const [busy, lock] = useState(false);
+  // A response for an earlier search must not label the current result.
+  const search = useRef(0);
+  function clearFeedback() {
+    search.current++;
+    notify("");
+    warn("");
+  }
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => notify(""), 4500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const headers = { "x-demo-role": String(role) };
   useEffect(() => {
     let alive = true;
@@ -153,6 +165,7 @@ function Workspace({ role }: { role: number }) {
     id?: number,
     details: Record<string, unknown> = {},
   ) {
+    const submittedSearch = search.current;
     notify("");
     lock(true);
     warn("");
@@ -165,12 +178,13 @@ function Workspace({ role }: { role: number }) {
       const d = await r.json();
       if (r.ok) {
         set(d);
-        if (action === "request")
-          notify(
-            "Request sent to " + details.site + ". Awaiting operator approval.",
-          );
+        if (action === "request" && submittedSearch === search.current) {
+          const site = String(details.site);
+          const name = site[0].toUpperCase() + site.slice(1);
+          notify(`Request sent to ${name} for a group of ${details.size}. See Stay requests for updates.`);
+        }
         if (action === "report") notify("Availability verified.");
-      } else warn(d.error);
+      } else if (submittedSearch === search.current) warn(d.error);
     } catch {
       warn("Connection lost. Check the queue before retrying.");
     } finally {
@@ -193,6 +207,7 @@ function Workspace({ role }: { role: number }) {
         <>
           {role === 1 ? (
             <Finder
+              onSelectionChange={clearFeedback}
               sites={data.sites}
               now={data.now}
               busy={busy}
