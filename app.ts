@@ -1,3 +1,4 @@
+import { catalog, exclusions, type Availability } from "./matching.ts";
 import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
@@ -94,11 +95,60 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 function init(db: DatabaseSync) {
   db.exec(`
  CREATE TABLE IF NOT EXISTS shelters(site TEXT PRIMARY KEY,total INTEGER NOT NULL) STRICT;
- INSERT OR IGNORE INTO shelters VALUES ('yamuna',5),('ridge',8);
+ CREATE TABLE IF NOT EXISTS reports(site TEXT PRIMARY KEY REFERENCES shelters(site),reported INTEGER) STRICT;
  CREATE TABLE IF NOT EXISTS stays(id INTEGER PRIMARY KEY AUTOINCREMENT,site TEXT REFERENCES shelters(site),size INTEGER NOT NULL CHECK(size>0),status TEXT NOT NULL) STRICT;
  CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY,stay INTEGER,actor INTEGER,event TEXT,at INTEGER) STRICT;
  CREATE VIEW IF NOT EXISTS availability AS SELECT s.*,total-coalesce((SELECT sum(size) FROM stays WHERE site=s.site AND status IN ('Held','Checked in')),0) AS free FROM shelters s;
  `);
+  if (
+    !db
+      .prepare("SELECT 1 FROM pragma_table_info('stays') WHERE name='family'")
+      .get()
+  )
+    db.exec("ALTER TABLE stays ADD COLUMN family INTEGER NOT NULL DEFAULT 0");
+  for (const c of catalog) {
+    db.prepare("INSERT OR IGNORE INTO shelters(site,total) VALUES(?,?)").run(
+      c.site,
+      c.total,
+    );
+    db.prepare("INSERT OR IGNORE INTO actors VALUES(?,?,'operator',?)").run(
+      c.operator,
+      c.site[0].toUpperCase() + c.site.slice(1) + " operator",
+      c.site,
+    );
+  }
+  seedReports(db);
+}
+function seedReports(db: DatabaseSync) {
+  const now = Date.now();
+  for (const c of catalog)
+    db.prepare("INSERT OR IGNORE INTO reports VALUES(?,?)").run(
+      c.site,
+      c.age === null ? null : now - c.age * 60000,
+    );
+}
+const inventory =
+  "SELECT a.*,r.reported FROM availability a LEFT JOIN reports r USING(site)";
+function requireMatch(
+  db: DatabaseSync,
+  site: string,
+  size: number,
+  family: boolean,
+) {
+  const snapshot = db.prepare(inventory + " WHERE a.site=?").get(site);
+  if (!snapshot) throw new Fault(400, "Unknown shelter.");
+  const reasons = exclusions(
+    snapshot as Availability,
+    size,
+    family,
+    Date.now(),
+  );
+  if (reasons.length)
+    throw new Fault(
+      409,
+      reasons.join(" · ") +
+        ". Check the latest report or choose another shelter.",
+    );
 }
 class Fault extends Error {
   code: number;
@@ -108,7 +158,7 @@ class Fault extends Error {
   }
 }
 export function change(db: DatabaseSync, actor: number, input: any) {
-  const { action, site, size, id } = input ?? {};
+  const { action, site, size, id, family = false } = input ?? {};
   db.exec("BEGIN IMMEDIATE");
   try {
     let key = id,
@@ -118,15 +168,33 @@ export function change(db: DatabaseSync, actor: number, input: any) {
         throw new Fault(403, "Only volunteers may request places.");
       if (typeof site !== "string" || !Number.isSafeInteger(size) || size < 1)
         throw new Fault(400, "Enter a positive whole group size.");
-      const s = db.prepare("SELECT * FROM availability WHERE site=?").get(site);
-      if (!s || size > Number(s.free))
-        throw new Fault(409, "Choose a shelter with enough places.");
+      if (typeof family !== "boolean")
+        throw new Fault(400, "Invalid family preference.");
+      requireMatch(db, site, size, family);
       event = "Pending";
       key = db
-        .prepare("INSERT INTO stays(site,size,status) VALUES(?,?,?)")
-        .run(site, size, event).lastInsertRowid;
+        .prepare("INSERT INTO stays(site,size,status,family) VALUES(?,?,?,?)")
+        .run(site, size, event, Number(family)).lastInsertRowid;
+    } else if (action === "report") {
+      if (typeof site !== "string" || !canConfirm(db, actor, site))
+        throw new Fault(403, "Only the assigned operator can verify capacity.");
+      const current = db
+        .prepare("SELECT free FROM availability WHERE site=?")
+        .get(site);
+      if (!current || current.free !== input.free)
+        throw new Fault(
+          409,
+          "Availability changed. Review the current count before confirming.",
+        );
+      db.prepare("INSERT OR REPLACE INTO reports VALUES(?,?)").run(
+        site,
+        Date.now(),
+      );
+      event = "Confirmed " + input.free + " free";
+      key = null;
     } else if (action === "reset" && actor === 4) {
-      db.exec("DELETE FROM history; DELETE FROM stays;");
+      db.exec("DELETE FROM history; DELETE FROM stays; DELETE FROM reports;");
+      seedReports(db);
       db.exec("COMMIT");
       return;
     } else {
@@ -143,11 +211,12 @@ export function change(db: DatabaseSync, actor: number, input: any) {
       else if (action === "decline" && row.status === "Pending")
         event = "Declined";
       else if (action === "approve" && row.status === "Pending") {
-        const s = db
-          .prepare("SELECT free FROM availability WHERE site=?")
-          .get(row.site)!;
-        if (Number(row.size) > Number(s.free))
-          throw new Fault(409, "Insufficient capacity. Decline this request.");
+        requireMatch(
+          db,
+          String(row.site),
+          Number(row.size),
+          Boolean(row.family),
+        );
         event = "Held";
       } else throw new Fault(409, "Invalid status change.");
       db.prepare("UPDATE stays SET status=? WHERE id=?").run(event, id);
@@ -185,7 +254,8 @@ async function desk(
     const filter = user.role === "operator" ? String(user.site) : "";
     res.end(
       JSON.stringify({
-        sites: db.prepare("SELECT * FROM availability").all(),
+        sites: db.prepare(inventory).all(),
+        now: Date.now(),
         rows: db
           .prepare("SELECT * FROM stays WHERE ?='' OR site=? ORDER BY id DESC")
           .all(filter, filter),

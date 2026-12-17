@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from "react";
+import { Finder } from "./Finder.tsx";
+import { ageLabel, catalog, type Availability } from "./matching.ts";
+import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
@@ -91,10 +93,26 @@ function Access() {
     </>
   );
 }
-const roles = ["Volunteer", "Yamuna operator", "Ridge operator", "Coordinator"];
+const roles = [
+  "Volunteer",
+  "Yamuna operator",
+  "Ridge operator",
+  "Coordinator",
+  "Cedar check",
+  ...catalog
+    .slice(2)
+    .map((c) => c.site[0].toUpperCase() + c.site.slice(1) + " operator"),
+];
 type Desk = {
-  sites: { site: string; total: number; free: number }[];
-  rows: { id: number; site: string; size: number; status: string }[];
+  sites: Availability[];
+  now: number;
+  rows: {
+    id: number;
+    site: string;
+    size: number;
+    family: number;
+    status: string;
+  }[];
   events: {
     id: number;
     stay: number;
@@ -105,10 +123,22 @@ type Desk = {
 };
 function Workspace({ role }: { role: number }) {
   const [data, set] = useState<Desk>();
-  const [site, choose] = useState("yamuna");
-  const [size, edit] = useState("4");
+  const operator = catalog.find((c) => c.operator === role);
+  const [notice, notify] = useState("");
   const [error, warn] = useState("");
   const [busy, lock] = useState(false);
+  // A response for an earlier search must not label the current result.
+  const search = useRef(0);
+  function clearFeedback() {
+    search.current++;
+    notify("");
+    warn("");
+  }
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => notify(""), 4500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const headers = { "x-demo-role": String(role) };
   useEffect(() => {
     let alive = true;
@@ -130,18 +160,31 @@ function Workspace({ role }: { role: number }) {
       clearTimeout(timer);
     };
   }, [busy]);
-  async function send(action: string, id?: number) {
+  async function send(
+    action: string,
+    id?: number,
+    details: Record<string, unknown> = {},
+  ) {
+    const submittedSearch = search.current;
+    notify("");
     lock(true);
     warn("");
     try {
       const r = await fetch("/api/desk", {
         headers,
         method: "POST",
-        body: JSON.stringify({ action, id, site, size: Number(size) }),
+        body: JSON.stringify({ action, id, ...details }),
       });
       const d = await r.json();
-      if (r.ok) set(d);
-      else warn(d.error);
+      if (r.ok) {
+        set(d);
+        if (action === "request" && submittedSearch === search.current) {
+          const site = String(details.site);
+          const name = site[0].toUpperCase() + site.slice(1);
+          notify(`Request sent to ${name} for a group of ${details.size}. See Stay requests for updates.`);
+        }
+        if (action === "report") notify("Availability verified.");
+      } else if (submittedSearch === search.current) warn(d.error);
     } catch {
       warn("Connection lost. Check the queue before retrying.");
     } finally {
@@ -149,7 +192,7 @@ function Workspace({ role }: { role: number }) {
     }
   }
   return (
-    <main>
+    <main className={role === 1 ? "volunteer" : ""}>
       <div className="kicker">DELHI / WINTER SHELTER NETWORK</div>
       <h1>
         {role === 1
@@ -162,51 +205,47 @@ function Workspace({ role }: { role: number }) {
         <p>Connecting to the local server…</p>
       ) : (
         <>
-          <div className="cards">
-            {data.sites.map((s) => (
-              <section key={s.site}>
-                <strong>{s.site} shelter</strong>
-                <h2>
-                  {s.free} <small>of {s.total} places free</small>
-                </h2>
-                <progress value={s.free} max={s.total} />
-              </section>
-            ))}
-          </div>
-          {role === 1 && (
-            <section>
-              <form
-                className="row"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void send("request");
-                }}
-              >
-                <label>
-                  Shelter
-                  <select value={site} onChange={(e) => choose(e.target.value)}>
-                    {data.sites.map((s) => (
-                      <option key={s.site} value={s.site}>
-                        {s.site}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Group size
-                  <input
-                    type="number"
-                    required
-                    min="1"
-                    value={size}
-                    onChange={(e) => edit(e.target.value)}
-                  />
-                </label>
-                <button disabled={busy}>Request stay</button>
-              </form>
-              <footer>Places are held only after operator approval.</footer>
-            </section>
+          {role === 1 ? (
+            <Finder
+              onSelectionChange={clearFeedback}
+              sites={data.sites}
+              now={data.now}
+              busy={busy}
+              request={(site, size, family) =>
+                send("request", undefined, { site, size, family })
+              }
+            />
+          ) : (
+            <div className="cards">
+              {data.sites.map((s) => (
+                <section key={s.site}>
+                  <strong>{s.site} shelter</strong>
+                  <h2>
+                    {s.free} <small>of {s.total} places free</small>
+                  </h2>
+                  <progress value={s.free} max={s.total} />
+                  <div style={{ textTransform: "none" }}>
+                    <small>{ageLabel(s.reported, data.now)}</small>
+                  </div>
+                  {operator?.site === s.site && (
+                    <button
+                      disabled={busy}
+                      style={{ marginTop: 10 }}
+                      onClick={() =>
+                        send("report", undefined, {
+                          site: s.site,
+                          free: s.free,
+                        })
+                      }
+                    >
+                      Verify {s.free} free
+                    </button>
+                  )}
+                </section>
+              ))}
+            </div>
           )}
+          {notice && <p role="status">{notice}</p>}
           {error && <p role="alert">{error}</p>}
           <section>
             <div className="top">
@@ -218,11 +257,12 @@ function Workspace({ role }: { role: number }) {
               <div className="row" key={r.id}>
                 <div>
                   #{r.id} · {r.site} · Group of {r.size}
+                  {r.family ? " · Family" : ""}
                 </div>
                 <em className={r.status === "Held" ? "Allow" : ""}>
                   {r.status}
                 </em>
-                {(role === 2 || role === 3) && (
+                {operator && (
                   <div className="actions">
                     {r.status === "Pending" ? (
                       <>
@@ -258,7 +298,7 @@ function Workspace({ role }: { role: number }) {
               <div className="top">Recent activity</div>
               {data.events.map((e) => (
                 <div className="row" key={e.id}>
-                  #{e.stay} · {e.label} · {e.event}
+                  {e.stay ? "#" + e.stay : "Report"} · {e.label} · {e.event}
                   <small>{new Date(e.at).toLocaleTimeString()}</small>
                 </div>
               ))}
@@ -266,8 +306,9 @@ function Workspace({ role }: { role: number }) {
                 <button
                   disabled={busy}
                   onClick={() =>
-                    confirm("Clear all simulated requests and history?") &&
-                    send("reset")
+                    confirm(
+                      "Clear all simulated requests and history and restore the original reports?",
+                    ) && send("reset")
                   }
                 >
                   Reset demo
@@ -294,7 +335,7 @@ function App() {
               set(Number(e.target.value));
             }}
           >
-            {[...roles, "Cedar check"].map((r, i) => (
+            {roles.map((r, i) => (
               <option key={r} value={i + 1}>
                 {r}
               </option>

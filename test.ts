@@ -110,3 +110,125 @@ for (const scenario of [
     }
   });
 }
+
+import { catalog, distance, origins, exclusions, rank } from "./matching.ts";
+const now = 10_000_000;
+const fixtures = catalog.map(({ site, total, age }) => ({
+  site,
+  total,
+  free: total,
+  reported: age === null ? null : now - age * 60000,
+}));
+test("Haversine distance is symmetric and measured in kilometres", () => {
+  const a = { lat: 0, lon: 0 },
+    b = { lat: 0, lon: 1 };
+  assert.equal(distance(a, a), 0);
+  assert.equal(distance(a, b), distance(b, a));
+  assert.ok(Math.abs(distance(a, b) - 111.195) < 0.001);
+});
+test("Delhi Gate skips both nearer shelters and keeps the group intact", () => {
+  const matches = rank(fixtures, origins[0], 4, false, now);
+  assert.deepEqual(
+    matches.filter((m) => !m.reasons.length).map((m) => m.site),
+    ["yamuna", "gulmohar", "ridge"],
+  );
+  assert.equal(matches[3].reasons[0], "Insufficient capacity");
+  assert.equal(matches[4].reasons[0], "Verification required");
+  assert.ok(matches[4].km < matches[0].km);
+});
+test("origin and group size change the top match", () => {
+  assert.equal(rank(fixtures, origins[1], 4, false, now)[0].site, "ridge");
+  assert.equal(rank(fixtures, origins[0], 2, false, now)[0].site, "lotus");
+  assert.equal(rank(fixtures, origins[2], 4, false, now)[0].site, "gulmohar");
+  assert.equal(rank(fixtures, origins[2], 4, true, now)[0].site, "yamuna");
+});
+test("no split or unsuitable suggestion when none can take a group", () => {
+  assert.ok(
+    rank(fixtures, origins[0], 9, false, now).every((m) => m.reasons.length),
+  );
+});
+test("ties are stable under input reversal", () => {
+  const a = fixtures.slice(0, 2);
+  const original = catalog[1];
+  catalog[1] = { ...original, lat: catalog[0].lat, lon: catalog[0].lon };
+  try {
+    for (const list of [a, [...a].reverse()])
+      assert.equal(rank(list, origins[0], 1, false, now)[0].site, "ridge");
+  } finally {
+    catalog[1] = original;
+  }
+});
+test("missing, future and hour-old reports require verification", () => {
+  const reasons = (reported: number | null) =>
+    exclusions({ ...fixtures[0], reported }, 1, false, now);
+  for (const report of [null, now + 1, now - 3600000])
+    assert.deepEqual(reasons(report), ["Verification required"]);
+  assert.deepEqual(reasons(now - 3599999), []);
+});
+test("server rejects stale, missing and incompatible sites even on direct POST payloads", (t) => {
+  const db = openDb(":memory:");
+  t.after(() => db.close());
+  for (const site of ["peepal", "neem", "gulmohar"])
+    assert.throws(
+      () => change(db, 1, { action: "request", site, size: 2, family: true }),
+      /Verification|family/,
+    );
+  assert.equal(db.prepare("SELECT * FROM stays").all().length, 0);
+});
+test("only matching operator can verify the current count and reset restores freshness fixtures", (t) => {
+  const db = openDb(":memory:");
+  t.after(() => db.close());
+  const update = { action: "report", site: "peepal", free: 10 };
+  for (const actor of [1, 2, 4, 8])
+    assert.throws(() => change(db, actor, update), /assigned/);
+  assert.throws(() => change(db, 7, { ...update, free: 8 }), /changed/);
+  change(db, 7, update);
+  const submit = () =>
+    change(db, 1, { action: "request", site: "peepal", size: 4, family: true });
+  submit();
+  change(db, 7, { action: "approve", id: 1 });
+  assert.equal(
+    db.prepare("SELECT free FROM availability WHERE site='peepal'").get()?.free,
+    6,
+  );
+  change(db, 4, { action: "reset" });
+  assert.throws(submit, /Verification/);
+});
+test("approval rechecks stale report and leaves pending request unchanged", (t) => {
+  const db = openDb(":memory:");
+  t.after(() => db.close());
+  change(db, 1, { action: "request", site: "yamuna", size: 4, family: true });
+  db.exec("UPDATE reports SET reported=NULL WHERE site='yamuna'");
+  assert.throws(
+    () => change(db, 2, { action: "approve", id: 1 }),
+    /Verification/,
+  );
+  assert.equal(db.prepare("SELECT status FROM stays").get()?.status, "Pending");
+  change(db, 2, { action: "report", site: "yamuna", free: 5 });
+  change(db, 2, { action: "approve", id: 1 });
+  assert.equal(db.prepare("SELECT status FROM stays").get()?.status, "Held");
+});
+test("migrate existing stays without losing a hold or refreshing stale timestamps on restart", (t) => {
+  const dir = mkdtempSync(tmpdir() + "/wl-");
+  const path = dir + "/test.sqlite";
+  let db = openDb(path);
+  db.exec(
+    "ALTER TABLE stays DROP COLUMN family; INSERT INTO stays(site,size,status) VALUES('yamuna',3,'Held');UPDATE reports SET reported=1 WHERE site='yamuna'",
+  );
+  db.close();
+  db = openDb(path);
+  t.after(() => {
+    db.close();
+    rmSync(dir, { recursive: true });
+  });
+  assert.equal(db.prepare("SELECT family FROM stays").get()?.family, 0);
+  assert.equal(
+    db.prepare("SELECT free FROM availability WHERE site='yamuna'").get()?.free,
+    2,
+  );
+  assert.equal(
+    db.prepare("SELECT reported FROM reports WHERE site='yamuna'").get()
+      ?.reported,
+    1,
+  );
+});
