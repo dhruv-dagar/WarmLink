@@ -53,3 +53,60 @@ test("read-only health API and private file isolation", async (t) => {
   );
   assert.equal((await fetch(base + "/demo.sqlite")).status, 404);
 });
+import { change } from "./app.ts";
+for (const scenario of [
+  "approval",
+  "decline",
+  "permissions",
+  "validation",
+  "capacity",
+  "reset",
+]) {
+  test(scenario, (t) => {
+    const db = openDb(":memory:");
+    t.after(() => db.close());
+    const free = () =>
+      db.prepare("select free from availability where site='yamuna'").get()!
+        .free;
+    const submit = (size: number) =>
+      change(db, 1, { action: "request", site: "yamuna", size });
+    const act = (actor: number, action: string, id = 1) =>
+      change(db, actor, { action, id });
+    submit(4);
+    assert.equal(free(), 5);
+    switch (scenario) {
+      case "approval":
+        act(2, "approve");
+        assert.equal(free(), 1);
+        act(2, "arrive");
+        assert.throws(() => act(2, "approve"));
+        assert.equal(free(), 1);
+        break;
+      case "decline":
+        act(2, "decline");
+        assert.throws(() => act(2, "approve"));
+        assert.equal(free(), 5);
+        break;
+      case "permissions":
+        for (const a of [1, 3, 4])
+          assert.throws(() => act(a, "approve"), /assigned/);
+        assert.equal(free(), 5);
+        break;
+      case "validation":
+        for (const n of [0, -1, 1.5, 6]) assert.throws(() => submit(n));
+        assert.equal(db.prepare("select * from history").all().length, 1);
+        break;
+      case "capacity":
+        submit(4);
+        act(2, "approve");
+        assert.throws(() => act(2, "approve", 2), /capacity/);
+        assert.equal(free(), 1);
+        break;
+      case "reset":
+        act(2, "approve");
+        act(4, "reset");
+        assert.equal(free(), 5);
+        assert.equal(db.prepare("select * from history").all().length, 0);
+    }
+  });
+}

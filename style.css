@@ -107,3 +107,97 @@ button {
 button:hover {
   background: #ffc779;
 }
+nav {
+  background: #102b3d;
+  color: white;
+  float: right;
+  padding: 16px 5%;
+  font-size: 14px;
+}
+main {
+  clear: both;
+  padding-top: 40px;
+}
+.cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-top: 25px;
+}
+.cards section {
+  padding: 18px;
+  text-transform: capitalize;
+}
+section {
+  margin-bottom: 18px;
+}
+h2 {
+  margin: 8px 0;
+  font-size: 32px;
+}
+h2 small {
+  font-size: 14px;
+  color: #516572;
+  text-transform: none;
+  font-weight: 500;
+}
+progress {
+  width: 100%;
+  accent-color: #18725e;
+  height: 11px;
+}
+input,
+select {
+  padding: 10px;
+  border: 1px solid #c7d0d4;
+  border-radius: 8px;
+  background: white;
+  color: #132f42;
+  font-size: 16px;
+  text-transform: capitalize;
+}
+form.row {
+  display: flex;
+  align-items: end;
+}
+form label {
+  flex: 1;
+  font-size: 14px;
+}
+form input,
+form select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  min-width: 88px;
+}
+.actions {
+  grid-column: 1/-1;
+}
+.actions:empty {
+  display: none;
+}
+.secondary {
+  background: #eee;
+}
+[role="alert"] {
+  color: #963926;
+}
+@media (max-width: 760px) {
+  nav {
+    float: none;
+    padding-bottom: 0;
+  }
+  header {
+    padding: 14px 5%;
+  }
+  .cards section {
+    padding: 12px;
+  }
+  h2 small {
+    display: block;
+  }
+  form button {
+    width: 100%;
+  }
+}
