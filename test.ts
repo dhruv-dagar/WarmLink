@@ -99,7 +99,7 @@ for (const scenario of [
       case "capacity":
         submit(4);
         act(2, "approve");
-        assert.throws(() => act(2, "approve", 2), /capacity/);
+        assert.equal(act(2, "approve", 2).event, "Conflict");
         assert.equal(free(), 1);
         break;
       case "reset":

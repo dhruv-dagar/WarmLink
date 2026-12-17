@@ -133,3 +133,18 @@ export function rank(
         a.site.localeCompare(b.site, "en"),
     );
 }
+
+export function alternative(
+  sites: Availability[],
+  row: { site: string; origin: number; size: number; family: number },
+  now: number,
+) {
+  const match = rank(
+    sites,
+    origins[row.origin],
+    row.size,
+    Boolean(row.family),
+    now,
+  ).find((m) => m.site !== row.site && !m.reasons.length);
+  return match ? { site: match.site, km: match.km, free: match.free } : null;
+}

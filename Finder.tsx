@@ -130,7 +130,12 @@ export function Finder({
   now: number;
   busy: boolean;
   onSelectionChange: () => void;
-  request: (site: string, size: number, family: boolean) => void;
+  request: (
+    site: string,
+    size: number,
+    family: boolean,
+    origin: number,
+  ) => void;
 }) {
   const [start, move] = useState(0);
   const [count, edit] = useState("4");
@@ -231,7 +236,7 @@ export function Finder({
                 disabled={busy}
                 onClick={() => {
                   pick(focus.site);
-                  request(focus.site, size, family);
+                  request(focus.site, size, family, start);
                 }}
               >
                 Request stay at{" "}
