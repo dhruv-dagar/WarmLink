@@ -8,10 +8,11 @@
   },
   "scripts": {
     "build": "tsc --noEmit && vite build",
-    "test": "node --test test.ts",
+    "test": "node --test test.ts concurrency.test.ts",
     "check": "npm run build && npm test",
     "start": "node server.ts",
-    "dev": "npm run build && npm start"
+    "dev": "npm run build && npm start",
+    "benchmark": "node benchmark.ts"
   },
   "dependencies": {
     "@cedar-policy/cedar-wasm": "^4.16.0",

@@ -1,3 +1,5 @@
+import { RacePanel } from "./RacePanel.tsx";
+import { alternative, origins } from "./matching.ts";
 import { Finder } from "./Finder.tsx";
 import { ageLabel, catalog, type Availability } from "./matching.ts";
 import React, { useState, useEffect, useRef } from "react";
@@ -111,6 +113,7 @@ type Desk = {
     site: string;
     size: number;
     family: number;
+    origin: number;
     status: string;
   }[];
   events: {
@@ -127,6 +130,13 @@ function Workspace({ role }: { role: number }) {
   const [notice, notify] = useState("");
   const [error, warn] = useState("");
   const [busy, lock] = useState(false);
+  const posting = useRef(false);
+  const [uncertain, retry] = useState<{
+    action: string;
+    id: number | undefined;
+    details: Record<string, unknown>;
+    token: string;
+  }>();
   // A response for an earlier search must not label the current result.
   const search = useRef(0);
   function clearFeedback() {
@@ -164,30 +174,44 @@ function Workspace({ role }: { role: number }) {
     action: string,
     id?: number,
     details: Record<string, unknown> = {},
+    token = crypto.randomUUID() as string,
   ) {
+    if (posting.current) return;
+    posting.current = true;
+    retry(undefined);
     const submittedSearch = search.current;
     notify("");
     lock(true);
     warn("");
     try {
       const r = await fetch("/api/desk", {
-        headers,
+        headers: { ...headers, "Idempotency-Key": token },
+        signal: AbortSignal.timeout(10000),
         method: "POST",
         body: JSON.stringify({ action, id, ...details }),
       });
       const d = await r.json();
+      if (r.status >= 500) throw Error();
+      if (d.receipt) set(d);
       if (r.ok) {
-        set(d);
+        if (d.receipt?.replayed) {
+          notify("Original result reused. No new changes.");
+          return;
+        }
         if (action === "request" && submittedSearch === search.current) {
           const site = String(details.site);
           const name = site[0].toUpperCase() + site.slice(1);
-          notify(`Request sent to ${name} for a group of ${details.size}. See Stay requests for updates.`);
+          notify(
+            `Request sent to ${name} for a group of ${details.size}. See Stay requests for updates.`,
+          );
         }
         if (action === "report") notify("Availability verified.");
       } else if (submittedSearch === search.current) warn(d.error);
     } catch {
-      warn("Connection lost. Check the queue before retrying.");
+      retry({ action, id, details, token });
+      warn("Could not confirm the result. Retry the same operation safely.");
     } finally {
+      posting.current = false;
       lock(false);
     }
   }
@@ -201,6 +225,24 @@ function Workspace({ role }: { role: number }) {
             ? "Network overview"
             : roles[role - 1]}
       </h1>
+      {role === 4 && <RacePanel />}
+      {uncertain && (
+        <section className="row">
+          Unconfirmed {uncertain.action}
+          <button
+            onClick={() =>
+              send(
+                uncertain.action,
+                uncertain.id,
+                uncertain.details,
+                uncertain.token,
+              )
+            }
+          >
+            Retry safely
+          </button>
+        </section>
+      )}
       {!data ? (
         <p>Connecting to the local server…</p>
       ) : (
@@ -210,9 +252,9 @@ function Workspace({ role }: { role: number }) {
               onSelectionChange={clearFeedback}
               sites={data.sites}
               now={data.now}
-              busy={busy}
-              request={(site, size, family) =>
-                send("request", undefined, { site, size, family })
+              busy={busy || !!uncertain}
+              request={(site, size, family, origin) =>
+                send("request", undefined, { site, size, family, origin })
               }
             />
           ) : (
@@ -229,7 +271,7 @@ function Workspace({ role }: { role: number }) {
                   </div>
                   {operator?.site === s.site && (
                     <button
-                      disabled={busy}
+                      disabled={busy || !!uncertain}
                       style={{ marginTop: 10 }}
                       onClick={() =>
                         send("report", undefined, {
@@ -262,19 +304,22 @@ function Workspace({ role }: { role: number }) {
                 <em className={r.status === "Held" ? "Allow" : ""}>
                   {r.status}
                 </em>
+                {r.status === "Conflict" && (
+                  <ConflictNotice row={r} data={data} />
+                )}
                 {operator && (
                   <div className="actions">
                     {r.status === "Pending" ? (
                       <>
                         <button
-                          disabled={busy}
+                          disabled={busy || !!uncertain}
                           onClick={() => send("approve", r.id)}
                         >
                           Approve
                         </button>{" "}
                         <button
                           className="secondary"
-                          disabled={busy}
+                          disabled={busy || !!uncertain}
                           onClick={() => send("decline", r.id)}
                         >
                           Decline
@@ -282,7 +327,7 @@ function Workspace({ role }: { role: number }) {
                       </>
                     ) : r.status === "Held" ? (
                       <button
-                        disabled={busy}
+                        disabled={busy || !!uncertain}
                         onClick={() => send("arrive", r.id)}
                       >
                         Check in
@@ -304,7 +349,7 @@ function Workspace({ role }: { role: number }) {
               ))}
               <footer>
                 <button
-                  disabled={busy}
+                  disabled={busy || !!uncertain}
                   onClick={() =>
                     confirm(
                       "Clear all simulated requests and history and restore the original reports?",
@@ -319,6 +364,32 @@ function Workspace({ role }: { role: number }) {
         </>
       )}
     </main>
+  );
+}
+function ConflictNotice({
+  row,
+  data,
+}: {
+  row: Desk["rows"][number];
+  data: Desk;
+}) {
+  const next = alternative(data.sites, row, data.now);
+  return (
+    <div className="nextOption">
+      Insufficient capacity at approval.{" "}
+      {next
+        ? "From " +
+          origins[row.origin].name +
+          ", try " +
+          next.site[0].toUpperCase() +
+          next.site.slice(1) +
+          " (" +
+          next.km.toFixed(2) +
+          " km, " +
+          next.free +
+          " free). A new request and operator approval are required."
+        : "No other verified shelter currently fits this group."}
+    </div>
   );
 }
 function App() {
