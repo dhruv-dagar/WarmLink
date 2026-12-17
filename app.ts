@@ -17,6 +17,7 @@ export function openDb(path: string) {
       (3,'Ridge operator','operator','ridge'),
       (4,'Coordinator','coordinator','');
   `);
+  init(db);
   return db;
 }
 
@@ -46,8 +47,9 @@ export function canConfirm(db: DatabaseSync, id: number, site: string) {
 }
 
 export function app(db: DatabaseSync) {
-  return createServer((req, res) => {
+  return createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
+    if (req.url === "/api/desk") return desk(db, req, res);
     if (req.method !== "GET") {
       res.writeHead(405).end();
       return;
@@ -86,4 +88,124 @@ export function app(db: DatabaseSync) {
       res.writeHead(503).end();
     }
   });
+}
+
+import type { IncomingMessage, ServerResponse } from "node:http";
+function init(db: DatabaseSync) {
+  db.exec(`
+ CREATE TABLE IF NOT EXISTS shelters(site TEXT PRIMARY KEY,total INTEGER NOT NULL) STRICT;
+ INSERT OR IGNORE INTO shelters VALUES ('yamuna',5),('ridge',8);
+ CREATE TABLE IF NOT EXISTS stays(id INTEGER PRIMARY KEY AUTOINCREMENT,site TEXT REFERENCES shelters(site),size INTEGER NOT NULL CHECK(size>0),status TEXT NOT NULL) STRICT;
+ CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY,stay INTEGER,actor INTEGER,event TEXT,at INTEGER) STRICT;
+ CREATE VIEW IF NOT EXISTS availability AS SELECT s.*,total-coalesce((SELECT sum(size) FROM stays WHERE site=s.site AND status IN ('Held','Checked in')),0) AS free FROM shelters s;
+ `);
+}
+class Fault extends Error {
+  code: number;
+  constructor(code: number, msg: string) {
+    super(msg);
+    this.code = code;
+  }
+}
+export function change(db: DatabaseSync, actor: number, input: any) {
+  const { action, site, size, id } = input ?? {};
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    let key = id,
+      event;
+    if (action === "request") {
+      if (actor !== 1)
+        throw new Fault(403, "Only volunteers may request places.");
+      if (typeof site !== "string" || !Number.isSafeInteger(size) || size < 1)
+        throw new Fault(400, "Enter a positive whole group size.");
+      const s = db.prepare("SELECT * FROM availability WHERE site=?").get(site);
+      if (!s || size > Number(s.free))
+        throw new Fault(409, "Choose a shelter with enough places.");
+      event = "Pending";
+      key = db
+        .prepare("INSERT INTO stays(site,size,status) VALUES(?,?,?)")
+        .run(site, size, event).lastInsertRowid;
+    } else if (action === "reset" && actor === 4) {
+      db.exec("DELETE FROM history; DELETE FROM stays;");
+      db.exec("COMMIT");
+      return;
+    } else {
+      const row =
+        Number.isSafeInteger(id) &&
+        db.prepare("SELECT * FROM stays WHERE id=?").get(id);
+      if (!row) throw new Fault(404, "Request not found.");
+      if (!canConfirm(db, actor, String(row.site)))
+        throw new Fault(
+          403,
+          "Only the assigned operator can update this request.",
+        );
+      if (action === "arrive" && row.status === "Held") event = "Checked in";
+      else if (action === "decline" && row.status === "Pending")
+        event = "Declined";
+      else if (action === "approve" && row.status === "Pending") {
+        const s = db
+          .prepare("SELECT free FROM availability WHERE site=?")
+          .get(row.site)!;
+        if (Number(row.size) > Number(s.free))
+          throw new Fault(409, "Insufficient capacity. Decline this request.");
+        event = "Held";
+      } else throw new Fault(409, "Invalid status change.");
+      db.prepare("UPDATE stays SET status=? WHERE id=?").run(event, id);
+    }
+    db.prepare("INSERT INTO history(stay,actor,event,at) VALUES(?,?,?,?)").run(
+      key,
+      actor,
+      event,
+      Date.now(),
+    );
+    db.exec("COMMIT");
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+}
+async function desk(
+  db: DatabaseSync,
+  req: IncomingMessage,
+  res: ServerResponse,
+) {
+  res.setHeader("Content-Type", "application/json");
+  try {
+    const actor = Number(req.headers["x-demo-role"]);
+    const user = db.prepare("SELECT * FROM actors WHERE id=?").get(actor);
+    if (!user) throw new Fault(403, "Select a demo role.");
+    if (req.method === "POST") {
+      let body = "";
+      for await (const part of req) {
+        body += part;
+        if (body.length > 2048) throw new Fault(413, "Too large");
+      }
+      change(db, actor, JSON.parse(body));
+    } else if (req.method !== "GET") throw new Fault(405, "Invalid method");
+    const filter = user.role === "operator" ? String(user.site) : "";
+    res.end(
+      JSON.stringify({
+        sites: db.prepare("SELECT * FROM availability").all(),
+        rows: db
+          .prepare("SELECT * FROM stays WHERE ?='' OR site=? ORDER BY id DESC")
+          .all(filter, filter),
+        events:
+          actor === 4
+            ? db
+                .prepare(
+                  "SELECT history.*,label FROM history JOIN actors ON actors.id=actor ORDER BY history.id DESC LIMIT 30",
+                )
+                .all()
+            : [],
+      }),
+    );
+  } catch (e) {
+    res.statusCode =
+      e instanceof Fault ? e.code : e instanceof SyntaxError ? 400 : 500;
+    res.end(
+      JSON.stringify({
+        error: e instanceof Fault ? e.message : "Request failed",
+      }),
+    );
+  }
 }
