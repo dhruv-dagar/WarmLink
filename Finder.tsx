@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   ageLabel,
+  warning,
   origins,
   rank,
   freshnessMinutes,
@@ -124,12 +125,14 @@ export function Finder({
   now,
   busy,
   onSelectionChange,
+  verify,
   request,
 }: {
   sites: Availability[];
   now: number;
   busy: boolean;
   onSelectionChange: () => void;
+  verify: (site: string) => void;
   request: (
     site: string,
     size: number,
@@ -149,7 +152,14 @@ export function Finder({
   const origin = origins[start];
   const matches = rank(sites, origin, size, family, now);
   const eligible = matches.filter((s) => !s.reasons.length);
-  const focus = matches.find((s) => s.site === picked) ?? matches[0];
+  const focus =
+    matches.find((s) => s.site === picked) ??
+    eligible[0] ??
+    matches.find(
+      (m) =>
+        m.reasons.length === 1 && m.reasons.includes("Verification required"),
+    ) ??
+    matches[0];
   const valid = Number.isSafeInteger(size) && size > 0;
   return (
     <>
@@ -229,6 +239,22 @@ export function Finder({
               {focus.family ? "Families welcome" : "Adults only"}
             </div>
             <small>{ageLabel(focus.reported, now)}</small>
+            {!focus.reasons.length && warning(focus.reported, now) && (
+              <small className="reportWarning">
+                {warning(focus.reported, now)}
+              </small>
+            )}
+            {focus.reasons.length === 1 &&
+              focus.reasons.includes("Verification required") && (
+                <button
+                  disabled={busy || !!focus.asked}
+                  onClick={() => verify(focus.site)}
+                >
+                  {focus.asked
+                    ? "Verification requested"
+                    : "Ask operator to verify"}
+                </button>
+              )}
             {focus.reasons.length ? (
               <p>{focus.reasons.join(" · ")}</p>
             ) : (
@@ -283,8 +309,10 @@ export function Finder({
               <span>
                 <b>{m.site}</b> · {m.free} free
                 <small>
-                  {m.reasons.join(" · ") ||
-                    (m === eligible[0] ? "Recommended" : "Alternative")}
+                  {m.asked && m.reasons.length === 1
+                    ? "Verification requested"
+                    : m.reasons.join(" · ") ||
+                      (m === eligible[0] ? "Recommended" : "Alternative")}
                 </small>
               </span>
               <span>

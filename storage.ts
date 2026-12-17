@@ -1,4 +1,12 @@
-import { catalog, origins, exclusions, type Availability } from "./matching.ts";
+import { clock, expire, sweep, minute, holdMs } from "./clock.ts";
+import {
+  catalog,
+  origins,
+  exclusions,
+  alternative,
+  needsVerification,
+  type Availability,
+} from "./matching.ts";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { isAuthorized } from "@cedar-policy/cedar-wasm/nodejs";
@@ -18,6 +26,7 @@ export function openDb(path: string) {
       (4,'Coordinator','coordinator','');
   `);
   init(db);
+  sweep(db);
   return db;
 }
 
@@ -48,6 +57,9 @@ export function canConfirm(db: DatabaseSync, id: number, site: string) {
 
 function init(db: DatabaseSync) {
   db.exec(`
+ CREATE TABLE IF NOT EXISTS demo_clock(id INTEGER PRIMARY KEY CHECK(id=1),minutes INTEGER NOT NULL) STRICT;
+ INSERT OR IGNORE INTO demo_clock VALUES(1,0);
+ CREATE TABLE IF NOT EXISTS verification(site TEXT PRIMARY KEY REFERENCES shelters(site),asked INTEGER NOT NULL) STRICT;
  CREATE TABLE IF NOT EXISTS receipts(
    actor INTEGER NOT NULL, token TEXT NOT NULL, payload TEXT NOT NULL,
    stay INTEGER, event TEXT NOT NULL, PRIMARY KEY(actor,token)
@@ -70,6 +82,35 @@ function init(db: DatabaseSync) {
       .get()
   )
     db.exec("ALTER TABLE stays ADD COLUMN origin INTEGER NOT NULL DEFAULT 0");
+  if (
+    !db
+      .prepare("SELECT 1 FROM pragma_table_info('stays') WHERE name='expires'")
+      .get()
+  ) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      db.exec("ALTER TABLE stays ADD COLUMN expires INTEGER");
+      // Give pre-upgrade holds a single grace period. Never extend on restart.
+      db.prepare("UPDATE stays SET expires=? WHERE status='Held'").run(
+        clock(db).now + holdMs,
+      );
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  if (
+    !db
+      .prepare("SELECT 1 FROM pragma_table_info('stays') WHERE name='replaces'")
+      .get()
+  )
+    db.exec(
+      "ALTER TABLE stays ADD COLUMN replaces INTEGER REFERENCES stays(id)",
+    );
+  db.exec(
+    "CREATE UNIQUE INDEX IF NOT EXISTS one_replacement ON stays(replaces) WHERE replaces IS NOT NULL; CREATE INDEX IF NOT EXISTS due_holds ON stays(expires) WHERE status='Held'",
+  );
   for (const c of catalog) {
     db.prepare("INSERT OR IGNORE INTO shelters(site,total) VALUES(?,?)").run(
       c.site,
@@ -84,7 +125,7 @@ function init(db: DatabaseSync) {
   seedReports(db);
 }
 function seedReports(db: DatabaseSync) {
-  const now = Date.now();
+  const now = clock(db).now;
   for (const c of catalog)
     db.prepare("INSERT OR IGNORE INTO reports VALUES(?,?)").run(
       c.site,
@@ -92,21 +133,17 @@ function seedReports(db: DatabaseSync) {
     );
 }
 export const inventory =
-  "SELECT a.*,r.reported FROM availability a LEFT JOIN reports r USING(site)";
+  "SELECT a.*,r.reported,v.asked FROM availability a LEFT JOIN reports r USING(site) LEFT JOIN verification v USING(site)";
 function requireMatch(
   db: DatabaseSync,
   site: string,
   size: number,
   family: boolean,
+  now: number,
 ) {
   const snapshot = db.prepare(inventory + " WHERE a.site=?").get(site);
   if (!snapshot) throw new Fault(400, "Unknown shelter.");
-  const reasons = exclusions(
-    snapshot as Availability,
-    size,
-    family,
-    Date.now(),
-  );
+  const reasons = exclusions(snapshot as Availability, size, family, now);
   if (reasons.length)
     throw new Fault(
       409,
@@ -142,7 +179,7 @@ export function change(
   const payload = JSON.stringify([
     action,
     site,
-    size,
+    action === "advance" ? input.minutes : size,
     id,
     family,
     origin,
@@ -150,6 +187,10 @@ export function change(
   ]);
   db.exec("BEGIN IMMEDIATE");
   try {
+    const { now } = clock(db);
+    expire(db, now);
+    // A rejected late check-in must not roll back an already due expiry.
+    db.exec("SAVEPOINT command");
     if (token) {
       const saved = db
         .prepare("SELECT * FROM receipts WHERE actor=? AND token=?")
@@ -165,7 +206,7 @@ export function change(
         };
       }
     }
-    const result = mutate(db, actor, input);
+    const result = mutate(db, actor, input, now);
     if (token)
       db.prepare("INSERT INTO receipts VALUES(?,?,?,?,?)").run(
         actor,
@@ -177,7 +218,9 @@ export function change(
     db.exec("COMMIT");
     return { ...result, replayed: false };
   } catch (error) {
-    db.exec("ROLLBACK");
+    if (error instanceof Fault) {
+      db.exec("ROLLBACK TO command; COMMIT");
+    } else db.exec("ROLLBACK");
     throw error;
   }
 }
@@ -187,6 +230,7 @@ function mutate(
   db: DatabaseSync,
   actor: number,
   input: any,
+  now: number,
 ): Omit<Receipt, "replayed"> {
   const { action, site, size, id, family = false, origin = 0 } = input ?? {};
   let key: number | null = id,
@@ -200,7 +244,7 @@ function mutate(
       throw new Fault(400, "Invalid family preference.");
     if (!Number.isSafeInteger(origin) || !origins[origin])
       throw new Fault(400, "Invalid origin.");
-    requireMatch(db, site, size, family);
+    requireMatch(db, site, size, family, now);
     event = "Pending";
     key = Number(
       db
@@ -208,6 +252,76 @@ function mutate(
           "INSERT INTO stays(site,size,status,family,origin) VALUES(?,?,?,?,?)",
         )
         .run(site, size, event, Number(family), origin).lastInsertRowid,
+    );
+  } else if (action === "advance") {
+    if (actor !== 4)
+      throw new Fault(403, "Only the coordinator can advance the simulation.");
+    const minutes = input.minutes;
+    if (![1, 5, 15, 60].includes(minutes))
+      throw new Fault(400, "Invalid clock increment.");
+    db.prepare("UPDATE demo_clock SET minutes=minutes+? WHERE id=1").run(
+      minutes,
+    );
+    now += minutes * minute;
+    expire(db, now);
+    key = null;
+    event = "Advanced demo by " + minutes + " min";
+  } else if (action === "verifyRequest") {
+    if (actor !== 1)
+      throw new Fault(403, "Only volunteers can request verification.");
+    const s =
+      typeof site === "string" &&
+      db.prepare(inventory + " WHERE a.site=?").get(site);
+    if (!s) throw new Fault(400, "Unknown shelter.");
+    if (!needsVerification(s.reported as number | null, now))
+      throw new Fault(409, "This report is still current.");
+    if (
+      !db
+        .prepare("INSERT OR IGNORE INTO verification VALUES(?,?)")
+        .run(site, now).changes
+    )
+      throw new Fault(409, "Verification already requested.");
+    key = null;
+    event = "Requested verification at " + site;
+  } else if (action === "reassign") {
+    if (actor !== 1)
+      throw new Fault(403, "Only volunteers can request an alternative.");
+    const previous =
+      Number.isSafeInteger(id) &&
+      db.prepare("SELECT * FROM stays WHERE id=?").get(id);
+    if (
+      !previous ||
+      !["Expired", "Conflict", "Declined"].includes(String(previous.status))
+    )
+      throw new Fault(
+        409,
+        "Only expired, declined or conflicting requests can be redirected.",
+      );
+    if (db.prepare("SELECT 1 FROM stays WHERE replaces=?").get(id))
+      throw new Fault(409, "Another request already follows this one.");
+    const next = alternative(
+      db.prepare(inventory).all() as Availability[],
+      {
+        site: String(previous.site),
+        size: Number(previous.size),
+        family: Number(previous.family),
+        origin: Number(previous.origin),
+      },
+      now,
+    );
+    if (!next || next.site !== site)
+      throw new Fault(
+        409,
+        "The recommendation changed. Review the updated option.",
+      );
+    event = "Pending";
+    key = Number(
+      db
+        .prepare(
+          "INSERT INTO stays(site,size,status,family,origin,replaces) VALUES(?,?,?,?,?,?)",
+        )
+        .run(site, previous.size, event, previous.family, previous.origin, id)
+        .lastInsertRowid,
     );
   } else if (action === "report") {
     if (typeof site !== "string" || !canConfirm(db, actor, site))
@@ -220,14 +334,14 @@ function mutate(
         409,
         "Availability changed. Review the current count before confirming.",
       );
-    db.prepare("INSERT OR REPLACE INTO reports VALUES(?,?)").run(
-      site,
-      Date.now(),
-    );
+    db.prepare("INSERT OR REPLACE INTO reports VALUES(?,?)").run(site, now);
+    db.prepare("DELETE FROM verification WHERE site=?").run(site);
     event = "Confirmed " + input.free + " free";
     key = null;
   } else if (action === "reset" && actor === 4) {
-    db.exec("DELETE FROM history; DELETE FROM stays; DELETE FROM reports;");
+    db.exec(
+      "DELETE FROM history; DELETE FROM stays; DELETE FROM reports; DELETE FROM verification; UPDATE demo_clock SET minutes=0;",
+    );
     seedReports(db);
     return { id: null, event: "Reset" };
   } else {
@@ -235,12 +349,21 @@ function mutate(
       Number.isSafeInteger(id) &&
       db.prepare("SELECT * FROM stays WHERE id=?").get(id);
     if (!row) throw new Fault(404, "Request not found.");
-    if (!canConfirm(db, actor, String(row.site)))
+    if (
+      !(actor === 1 && action === "cancel") &&
+      !canConfirm(db, actor, String(row.site))
+    )
       throw new Fault(
         403,
         "Only the assigned operator can update this request.",
       );
-    if (action === "arrive" && row.status === "Held") event = "Checked in";
+    if (action === "cancel" && ["Held", "Pending"].includes(String(row.status)))
+      event = "Cancelled";
+    else if (action === "checkout" && row.status === "Checked in")
+      event = "Checked out";
+    else if (row.status === "Expired")
+      throw new Fault(409, "Hold expired. Request a new stay.");
+    else if (action === "arrive" && row.status === "Held") event = "Checked in";
     else if (action === "decline" && row.status === "Pending")
       event = "Declined";
     else if (action === "approve" && row.status === "Pending") {
@@ -255,17 +378,22 @@ function mutate(
           String(row.site),
           Number(row.size),
           Boolean(row.family),
+          now,
         );
         event = "Held";
       }
     } else throw new Fault(409, "Invalid status change.");
-    db.prepare("UPDATE stays SET status=? WHERE id=?").run(event, id);
+    db.prepare("UPDATE stays SET status=?, expires=? WHERE id=?").run(
+      event,
+      event === "Held" ? now + holdMs : null,
+      id,
+    );
   }
   db.prepare("INSERT INTO history(stay,actor,event,at) VALUES(?,?,?,?)").run(
     key,
     actor,
-    event,
-    Date.now(),
+    action === "reassign" ? "Pending via #" + id : event,
+    now,
   );
   return { id: key, event };
 }

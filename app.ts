@@ -1,3 +1,4 @@
+import { sweep } from "./clock.ts";
 import {
   createServer,
   type IncomingMessage,
@@ -16,7 +17,7 @@ export { openDb, canConfirm, change } from "./storage.ts";
 import { raceEndpoint } from "./race.ts";
 export function app(db: DatabaseSync) {
   const race = raceEndpoint();
-  return createServer(async (req, res) => {
+  const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     if (req.url === "/api/race") return race(req, res);
     if (req.url === "/api/desk") return desk(db, req, res);
@@ -58,6 +59,18 @@ export function app(db: DatabaseSync) {
       res.writeHead(503).end();
     }
   });
+  server.once("listening", () => {
+    const interval = setInterval(() => {
+      try {
+        sweep(db);
+      } catch (error) {
+        console.error("Hold expiry failed", error);
+      }
+    }, 1000);
+    interval.unref();
+    server.once("close", () => clearInterval(interval));
+  });
+  return server;
 }
 
 async function desk(
@@ -83,6 +96,7 @@ async function desk(
       receipt = change(db, actor, JSON.parse(body), token);
       if (receipt.event === "Conflict") res.statusCode = 409;
     } else if (req.method !== "GET") throw new Fault(405, "Invalid method");
+    const time = sweep(db);
     const filter = user.role === "operator" ? String(user.site) : "";
     res.end(
       JSON.stringify({
@@ -92,15 +106,17 @@ async function desk(
             ? "Insufficient capacity. Check the alternative for this group."
             : undefined,
         sites: db.prepare(inventory).all(),
-        now: Date.now(),
+        ...time,
         rows: db
-          .prepare("SELECT * FROM stays WHERE ?='' OR site=? ORDER BY id DESC")
+          .prepare(
+            "SELECT s.*,EXISTS(SELECT 1 FROM stays next WHERE next.replaces=s.id) AS redirected FROM stays s WHERE ?='' OR site=? ORDER BY id DESC",
+          )
           .all(filter, filter),
         events:
           actor === 4
             ? db
                 .prepare(
-                  "SELECT history.*,label FROM history JOIN actors ON actors.id=actor ORDER BY history.id DESC LIMIT 30",
+                  "SELECT history.*,COALESCE(label,'System') AS label FROM history LEFT JOIN actors ON actors.id=actor ORDER BY history.id DESC LIMIT 30",
                 )
                 .all()
             : [],

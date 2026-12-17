@@ -1,10 +1,17 @@
 import { RacePanel } from "./RacePanel.tsx";
-import { alternative, origins } from "./matching.ts";
 import { Finder } from "./Finder.tsx";
-import { ageLabel, catalog, type Availability } from "./matching.ts";
+import {
+  alternative,
+  origins,
+  warning,
+  ageLabel,
+  catalog,
+  type Availability,
+} from "./matching.ts";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
+import "./recovery.css";
 
 type Report = {
   checks: { label: string; decision: string; expected: string }[];
@@ -108,6 +115,7 @@ const roles = [
 type Desk = {
   sites: Availability[];
   now: number;
+  offset: number;
   rows: {
     id: number;
     site: string;
@@ -115,6 +123,9 @@ type Desk = {
     family: number;
     origin: number;
     status: string;
+    expires: number | null;
+    replaces: number | null;
+    redirected: number;
   }[];
   events: {
     id: number;
@@ -126,6 +137,7 @@ type Desk = {
 };
 function Workspace({ role }: { role: number }) {
   const [data, set] = useState<Desk>();
+  const [offline, setOffline] = useState(false);
   const operator = catalog.find((c) => c.operator === role);
   const [notice, notify] = useState("");
   const [error, warn] = useState("");
@@ -155,12 +167,18 @@ function Workspace({ role }: { role: number }) {
     let timer: number;
     async function poll() {
       try {
-        const r = await fetch("/api/desk", { headers });
+        const r = await fetch("/api/desk", {
+          headers,
+          signal: AbortSignal.timeout(5000),
+        });
         if (!r.ok) throw Error();
         const d = await r.json();
-        if (alive) set(d);
+        if (alive) {
+          set(d);
+          setOffline(false);
+        }
       } catch {
-        if (alive) set(undefined);
+        if (alive) setOffline(true);
       }
       if (alive) timer = window.setTimeout(poll, 1500);
     }
@@ -170,13 +188,14 @@ function Workspace({ role }: { role: number }) {
       clearTimeout(timer);
     };
   }, [busy]);
+  const disabled = offline || busy || !!uncertain;
   async function send(
     action: string,
     id?: number,
     details: Record<string, unknown> = {},
     token = crypto.randomUUID() as string,
   ) {
-    if (posting.current) return;
+    if (posting.current || offline) return;
     posting.current = true;
     retry(undefined);
     const submittedSearch = search.current;
@@ -205,6 +224,10 @@ function Workspace({ role }: { role: number }) {
             `Request sent to ${name} for a group of ${details.size}. See Stay requests for updates.`,
           );
         }
+        if (action === "reassign")
+          notify("New request sent. The receiving operator must approve it.");
+        if (action === "verifyRequest")
+          notify("Verification requested. Waiting for the shelter operator.");
         if (action === "report") notify("Availability verified.");
       } else if (submittedSearch === search.current) warn(d.error);
     } catch {
@@ -225,11 +248,43 @@ function Workspace({ role }: { role: number }) {
             ? "Network overview"
             : roles[role - 1]}
       </h1>
+      {offline && (
+        <div role="alert" className="offline">
+          Connection lost. Displayed counts may be outdated. Reconnecting…
+        </div>
+      )}
+      {data && role === 4 && (
+        <section className="timeControls">
+          <div>
+            <strong>Demo clock · +{data.offset} min</strong>
+            <small>
+              Advance all desk holds and reports. The race simulator is
+              separate.
+            </small>
+          </div>
+          <div className="controls">
+            {[1, 5, 15, 60].map((minutes) => (
+              <button
+                className={minutes === 15 ? "" : "secondary"}
+                key={minutes}
+                disabled={disabled}
+                onClick={() => send("advance", undefined, { minutes })}
+              >
+                +{minutes} min
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      {data && role !== 4 && data.offset > 0 && (
+        <div className="offset">Demo clock · +{data.offset} min</div>
+      )}
       {role === 4 && <RacePanel />}
       {uncertain && (
         <section className="row">
           Unconfirmed {uncertain.action}
           <button
+            disabled={offline}
             onClick={() =>
               send(
                 uncertain.action,
@@ -250,9 +305,10 @@ function Workspace({ role }: { role: number }) {
           {role === 1 ? (
             <Finder
               onSelectionChange={clearFeedback}
+              verify={(site) => send("verifyRequest", undefined, { site })}
               sites={data.sites}
               now={data.now}
-              busy={busy || !!uncertain}
+              busy={disabled}
               request={(site, size, family, origin) =>
                 send("request", undefined, { site, size, family, origin })
               }
@@ -268,10 +324,20 @@ function Workspace({ role }: { role: number }) {
                   <progress value={s.free} max={s.total} />
                   <div style={{ textTransform: "none" }}>
                     <small>{ageLabel(s.reported, data.now)}</small>
+                    {warning(s.reported, data.now) && (
+                      <small className="reportWarning">
+                        {warning(s.reported, data.now)}
+                      </small>
+                    )}
+                    {!!s.asked && (
+                      <strong className="reportWarning">
+                        Volunteer requested verification
+                      </strong>
+                    )}
                   </div>
                   {operator?.site === s.site && (
                     <button
-                      disabled={busy || !!uncertain}
+                      disabled={disabled}
                       style={{ marginTop: 10 }}
                       onClick={() =>
                         send("report", undefined, {
@@ -300,39 +366,85 @@ function Workspace({ role }: { role: number }) {
                 <div>
                   #{r.id} · {r.site} · Group of {r.size}
                   {r.family ? " · Family" : ""}
+                  {r.replaces !== null && (
+                    <small className="source">Follow-up to #{r.replaces}</small>
+                  )}
+                  {r.status === "Held" && r.expires !== null && (
+                    <Countdown
+                      expires={r.expires}
+                      now={data.now}
+                      offline={offline}
+                    />
+                  )}
                 </div>
                 <em className={r.status === "Held" ? "Allow" : ""}>
                   {r.status}
                 </em>
-                {r.status === "Conflict" && (
-                  <ConflictNotice row={r} data={data} />
+                {["Conflict", "Expired", "Declined"].includes(r.status) && (
+                  <Recovery
+                    row={r}
+                    data={data}
+                    disabled={disabled}
+                    request={
+                      role === 1
+                        ? (site) => send("reassign", r.id, { site })
+                        : undefined
+                    }
+                  />
                 )}
-                {operator && (
+                {(operator || role === 1) && (
                   <div className="actions">
-                    {r.status === "Pending" ? (
+                    {operator && r.status === "Pending" && (
                       <>
                         <button
-                          disabled={busy || !!uncertain}
+                          disabled={disabled}
                           onClick={() => send("approve", r.id)}
                         >
                           Approve
-                        </button>{" "}
+                        </button>
                         <button
+                          disabled={disabled}
                           className="secondary"
-                          disabled={busy || !!uncertain}
                           onClick={() => send("decline", r.id)}
                         >
                           Decline
                         </button>
                       </>
-                    ) : r.status === "Held" ? (
+                    )}
+                    {operator && r.status === "Held" && (
                       <button
-                        disabled={busy || !!uncertain}
+                        disabled={disabled}
                         onClick={() => send("arrive", r.id)}
                       >
                         Check in
                       </button>
-                    ) : null}
+                    )}
+                    {operator && r.status === "Checked in" && (
+                      <button
+                        disabled={disabled}
+                        onClick={() => send("checkout", r.id)}
+                      >
+                        Check out
+                      </button>
+                    )}
+                    {["Held", "Pending"].includes(r.status) && (
+                      <button
+                        className="secondary"
+                        disabled={disabled}
+                        onClick={() => {
+                          if (
+                            confirm(
+                              "Cancel request #" +
+                                r.id +
+                                " and release any held places?",
+                            )
+                          )
+                            send("cancel", r.id);
+                        }}
+                      >
+                        Cancel request
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -343,16 +455,16 @@ function Workspace({ role }: { role: number }) {
               <div className="top">Recent activity</div>
               {data.events.map((e) => (
                 <div className="row" key={e.id}>
-                  {e.stay ? "#" + e.stay : "Report"} · {e.label} · {e.event}
+                  {e.stay ? "#" + e.stay : "Desk"} · {e.label} · {e.event}
                   <small>{new Date(e.at).toLocaleTimeString()}</small>
                 </div>
               ))}
               <footer>
                 <button
-                  disabled={busy || !!uncertain}
+                  disabled={disabled}
                   onClick={() =>
                     confirm(
-                      "Clear all simulated requests and history and restore the original reports?",
+                      "Clear all simulated requests and history, reset the clock and restore the original reports?",
                     ) && send("reset")
                   }
                 >
@@ -366,29 +478,90 @@ function Workspace({ role }: { role: number }) {
     </main>
   );
 }
-function ConflictNotice({
+function Countdown({
+  expires,
+  now,
+  offline,
+}: {
+  expires: number;
+  now: number;
+  offline: boolean;
+}) {
+  const [seconds, show] = useState(
+    Math.max(0, Math.ceil((expires - now) / 1000)),
+  );
+  useEffect(() => {
+    const start = performance.now();
+    function update() {
+      show(
+        Math.max(
+          0,
+          Math.ceil((expires - now - (performance.now() - start)) / 1000),
+        ),
+      );
+    }
+    update();
+    const timer = setInterval(update, 250);
+    return () => clearInterval(timer);
+  }, [now, expires]);
+  return (
+    <small className="timer" role="timer">
+      {offline
+        ? "Awaiting server time"
+        : seconds === 0
+          ? "Checking expiry…"
+          : "Hold ends in " +
+            Math.floor(seconds / 60) +
+            ":" +
+            String(seconds % 60).padStart(2, "0")}
+    </small>
+  );
+}
+function Recovery({
   row,
   data,
+  disabled,
+  request,
 }: {
   row: Desk["rows"][number];
   data: Desk;
+  disabled: boolean;
+  request?: (site: string) => void;
 }) {
+  const follow = data.rows.find((r) => r.replaces === row.id);
+  if (follow)
+    return (
+      <div className="nextOption">
+        Continued as #{follow.id} · {follow.site} · {follow.status}
+      </div>
+    );
+  if (row.redirected)
+    return (
+      <div className="nextOption">
+        A follow-up request was sent to another shelter.
+      </div>
+    );
   const next = alternative(data.sites, row, data.now);
+  const label = next ? next.site[0].toUpperCase() + next.site.slice(1) : "";
   return (
     <div className="nextOption">
-      Insufficient capacity at approval.{" "}
+      {row.status === "Conflict" ? "Insufficient capacity at approval. " : ""}
       {next
         ? "From " +
           origins[row.origin].name +
           ", try " +
-          next.site[0].toUpperCase() +
-          next.site.slice(1) +
+          label +
           " (" +
           next.km.toFixed(2) +
           " km, " +
           next.free +
           " free). A new request and operator approval are required."
         : "No other verified shelter currently fits this group."}
+      {next && request && (
+        <button disabled={disabled} onClick={() => request(next.site)}>
+          Request {label} for {row.size}
+        </button>
+      )}
     </div>
   );
 }
