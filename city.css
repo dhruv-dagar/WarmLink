@@ -1,0 +1,293 @@
+.city {
+  --land: #f1f0e7;
+  --street: white;
+  --edge: #d7d7c6;
+  --trees: #c2dfc1;
+  --water: #93cfe5;
+  --place: #526969;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  flex: 1;
+  min-height: 400px;
+}
+.canvas.leaflet-container {
+  position: absolute;
+  inset: 0;
+  background: var(--land);
+  font: inherit;
+  outline-offset: -4px;
+}
+.canvas:focus-visible {
+  outline: 4px solid #3882db;
+}
+.canvas svg {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.geo-park {
+  fill: var(--trees);
+}
+.geo-water {
+  fill: var(--water);
+}
+.geo-river {
+  stroke: var(--water);
+  stroke-width: 7;
+}
+.geo-main,
+.geo-road,
+.geo-lane {
+  stroke: var(--street);
+}
+.geo-main {
+  stroke-width: 3.4;
+}
+.geo-casing {
+  stroke: var(--edge);
+  stroke-width: 5;
+}
+.geo-road {
+  stroke-width: 2.4;
+}
+.geo-lane {
+  stroke-width: 1.2;
+}
+.geo-rail {
+  stroke: var(--place);
+  stroke-width: 1;
+  opacity: 0.48;
+  stroke-dasharray: 4 3;
+}
+.city[data-detail="near"] .geo-main {
+  stroke-width: 6;
+}
+.city[data-detail="near"] .geo-casing {
+  stroke-width: 8;
+}
+.city[data-detail="near"] .geo-road {
+  stroke-width: 4;
+}
+.city[data-detail="near"] .geo-lane {
+  stroke-width: 2;
+}
+.district span {
+  color: var(--place);
+  display: block;
+  white-space: nowrap;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font:
+    bold 10px/1.2 "Manrope Variable",
+    sans-serif;
+  text-shadow:
+    0 0 3px var(--land),
+    0 0 4px var(--land),
+    0 0 3px var(--land);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  pointer-events: none;
+}
+.waterName span {
+  transform: translate(-50%, -50%) rotate(76deg);
+  letter-spacing: 0.32em;
+}
+.city[data-detail="far"] .district:nth-child(even) {
+  display: none;
+}
+.city[data-detail="near"] .district span {
+  font-size: 12px;
+}
+.userDot,
+.mapLabel i {
+  background: #2872e6;
+  border: 3px solid white;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 7px #286cec36,
+    0 2px 6px #15284b54;
+}
+.city .marker {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  background: none;
+  padding: 0;
+  width: 40px;
+  height: 44px;
+  left: -20px;
+  top: -39px;
+  border: none;
+}
+.marker span {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  font:
+    800 14px "Manrope Variable",
+    sans-serif;
+  color: var(--pinInk, white);
+}
+.marker span:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--pin);
+  transform: rotate(-45deg);
+  border: 2px solid white;
+  border-radius: 50% 50% 50% 5px;
+  z-index: -1;
+  box-shadow: -3px 4px 8px #15253345;
+}
+.marker.excluded span:before {
+  background: var(--mutedPin);
+}
+.marker.excluded span {
+  color: white;
+}
+.marker[aria-pressed="true"] span:before {
+  background: var(--accent);
+}
+.marker[aria-pressed="true"] span {
+  color: var(--inkAccent);
+}
+.marker:hover span:before {
+  outline: 3px solid var(--ink);
+}
+.marker strong {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 7px 12px;
+  position: absolute;
+  border-radius: 8px;
+  bottom: calc(100% + 2px);
+  font-size: 12px;
+  text-transform: capitalize;
+  white-space: nowrap;
+  box-shadow: 0 4px 9px #122a3522;
+}
+.tools,
+.mapLabel,
+.credit {
+  position: absolute;
+  z-index: 600;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 2px 12px #24394021;
+}
+.tools {
+  right: 14px;
+  top: 14px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.tools button {
+  background: transparent;
+  color: inherit;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 0;
+}
+.tools button:hover {
+  background: var(--tint);
+}
+.tools button + button {
+  border-top: 1px solid var(--rule);
+}
+.tools svg {
+  width: 18px;
+  height: 18px;
+}
+.mapLabel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  left: 14px;
+  top: 14px;
+  border-radius: 9px;
+  padding: 10px 14px;
+  font-size: 12px;
+  font-weight: 800;
+  pointer-events: none;
+}
+.mapLabel i {
+  height: 12px;
+  width: 12px;
+  border-width: 2px;
+  box-shadow: 0 0 0 3px #2378db22;
+}
+.credit {
+  bottom: 0;
+  right: 0;
+  font: 11px/1.3 system-ui;
+  padding: 2px 6px;
+}
+.finder:has(.expanded) {
+  grid-template-columns: 1fr;
+}
+.finder:has(.expanded) .mapPanel {
+  order: -1;
+  grid-column: 1/-1;
+}
+.city.expanded {
+  min-height: 70vh;
+}
+@media (max-width: 850px) {
+  .city {
+    min-height: 340px;
+  }
+  .tools {
+    right: 7px;
+    top: 7px;
+  }
+  .mapLabel {
+    left: 7px;
+    top: 7px;
+    padding: 8px 10px;
+  }
+  .district span {
+    font-size: 9px;
+  }
+  .tools button {
+    width: 34px;
+    height: 36px;
+  }
+}
+.marker strong {
+  text-transform: none;
+}
+.city[data-detail="far"] .marker strong {
+  display: none;
+}
+@media (max-width: 850px) {
+  .marker strong {
+    display: none;
+  }
+  .tools {
+    display: flex;
+    top: auto;
+    bottom: 25px;
+  }
+  .tools button + button {
+    border: 0;
+    border-left: 1px solid var(--rule);
+  }
+  .mapLabel {
+    font-size: 11px;
+  }
+}
+@container (max-width:540px) {
+  .marker strong {
+    display: none;
+  }
+}
+.city {
+  container-type: inline-size;
+}

@@ -4,6 +4,7 @@ import {
   alternative,
   origins,
   warning,
+  needsVerification,
   ageLabel,
   catalog,
   type Availability,
@@ -12,6 +13,8 @@ import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 import "./recovery.css";
+import { Brand, Skyline, Preview } from "./Brand.tsx";
+import "./preview.css";
 
 type Report = {
   checks: { label: string; decision: string; expected: string }[];
@@ -42,22 +45,6 @@ function Access() {
   const pass = data?.checks.every((row) => row.expected === row.decision);
   return (
     <>
-      <header>
-        <b>
-          <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
-            <rect width="36" height="36" rx="10" fill="#ffb455" />
-            <path
-              d="M6 17L18 7L30 17M10 17V28H26V17M18 28V21"
-              fill="none"
-              stroke="#142e42"
-              strokeWidth="3"
-              strokeLinecap="round"
-            />
-          </svg>
-          WarmLink
-        </b>
-        <small>Simulation • No real beds reserved</small>
-      </header>
       <main>
         <div className="kicker">
           DELHI &nbsp; / &nbsp; WINTER SHELTER NETWORK
@@ -240,14 +227,49 @@ function Workspace({ role }: { role: number }) {
   }
   return (
     <main className={role === 1 ? "volunteer" : ""}>
-      <div className="kicker">DELHI / WINTER SHELTER NETWORK</div>
-      <h1>
-        {role === 1
-          ? "Find a stay"
-          : role === 4
-            ? "Network overview"
-            : roles[role - 1]}
-      </h1>
+      <div className="mast">
+        <div>
+          <div className="kicker">
+            Delhi &nbsp; / &nbsp; Winter shelter network
+          </div>
+          <h1>
+            {role === 1
+              ? "Find a shelter"
+              : role === 4
+                ? "Network overview"
+                : roles[role - 1]}
+          </h1>
+        </div>
+        <Skyline />
+        {data && (
+          <div className="numbers">
+            <span>
+              <b>{data.sites.length}</b>Shelters
+            </span>
+            <span>
+              <b>
+                {
+                  data.sites.filter(
+                    (s) => !needsVerification(s.reported, data.now),
+                  ).length
+                }
+              </b>
+              Verified
+            </span>
+            <span>
+              <b>
+                {data.sites.reduce(
+                  (sum, s) =>
+                    sum +
+                    (needsVerification(s.reported, data.now) ? 0 : s.free),
+                  0,
+                )}
+              </b>
+              Verified places free
+            </span>
+          </div>
+        )}
+      </div>
       {offline && (
         <div role="alert" className="offline">
           Connection lost. Displayed counts may be outdated. Reconnecting…
@@ -570,6 +592,8 @@ function App() {
   return (
     <>
       <nav>
+        <Brand />
+        <Preview />
         <label>
           Demo role{" "}
           <select
@@ -591,10 +615,6 @@ function App() {
         <Access />
       ) : (
         <>
-          <header>
-            <b>WarmLink</b>
-            <small>Simulation • No real beds reserved</small>
-          </header>
           <Workspace key={role} role={role} />
         </>
       )}

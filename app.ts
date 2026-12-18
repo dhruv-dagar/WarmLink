@@ -42,14 +42,16 @@ export function app(db: DatabaseSync) {
       const file = url === "/" ? "/index.html" : url;
       if (
         (file === "/index.html" ||
-          /^\/assets\/[a-zA-Z0-9_-]+\.(js|css)$/.test(file)) &&
+          /^\/assets\/[a-zA-Z0-9_-]+\.(js|css|woff2)$/.test(file)) &&
         existsSync("dist" + file)
       ) {
-        const type = file.endsWith(".js")
-          ? "text/javascript"
-          : file.endsWith(".css")
-            ? "text/css"
-            : "text/html";
+        const type = file.endsWith(".woff2")
+          ? "font/woff2"
+          : file.endsWith(".js")
+            ? "text/javascript"
+            : file.endsWith(".css")
+              ? "text/css"
+              : "text/html";
         res
           .writeHead(200, { "Content-Type": type + "; charset=utf-8" })
           .end(readFileSync("dist" + file));

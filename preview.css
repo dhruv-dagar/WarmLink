@@ -1,0 +1,558 @@
+@font-face {
+  font-family: "Manrope Variable";
+  src: url("@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2")
+    format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: Fraunces;
+  src: url("@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2")
+    format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+:root {
+  --bg: #f3f6f2;
+  --paper: #fff;
+  --ink: #123c35;
+  --subtle: #4a655e;
+  --rule: #dae2db;
+  --pin: #0b7660;
+  --green: #09664f;
+  --mutedPin: #63767c;
+  --accent: #ffae56;
+  --inkAccent: #192e27;
+  --tint: #e8f5ef;
+  --sun: #ffbd65;
+  --haze: #d2e4db;
+  --radius: 17px;
+  --cta: #0b6753;
+  --onCta: white;
+}
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    500 16px "Manrope Variable",
+    system-ui,
+    sans-serif;
+}
+nav,
+.identity,
+.identity span,
+.preview,
+.preview button,
+nav label,
+.mast {
+  display: flex;
+  align-items: center;
+}
+nav {
+  float: none;
+  justify-content: space-between;
+  padding: 14px clamp(20px, 5vw, 100px);
+  gap: 16px;
+  background: var(--paper);
+  color: var(--ink);
+  border-bottom: 1px solid var(--rule);
+}
+.identity {
+  gap: 10px;
+}
+.identity span {
+  height: 37px;
+  width: 37px;
+  justify-content: center;
+  border-radius: 12px;
+  color: var(--onCta);
+  background: var(--cta);
+}
+.identity b {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -1.3px;
+}
+.identity small {
+  padding-left: 16px;
+  border-left: 1px solid var(--rule);
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--subtle);
+  font-weight: 650;
+}
+.preview {
+  gap: 3px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--bg);
+}
+.preview button {
+  padding: 7px 12px;
+  font-size: 13px;
+  border-radius: 8px;
+  gap: 6px;
+  background: transparent;
+  color: var(--subtle);
+}
+.preview b {
+  font-size: 10px;
+  font-weight: 800;
+}
+.preview [aria-pressed="true"] {
+  color: var(--paper);
+  background: var(--ink);
+}
+nav label {
+  gap: 10px;
+  font-weight: 650;
+  font-size: 13px;
+}
+nav select,
+.filters select,
+.filters input {
+  font:
+    700 14px "Manrope Variable",
+    sans-serif;
+  background: var(--bg);
+  border-color: var(--rule);
+  color: var(--ink);
+  padding: 9px 12px;
+  border-radius: 8px;
+}
+.mast {
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px 0 19px;
+}
+.kicker {
+  color: var(--green);
+  font-weight: 800;
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+}
+h1 {
+  margin: 4px 0 0;
+  font-size: clamp(34px, 3.4vw, 54px);
+  font-weight: 800;
+  line-height: 1.09;
+}
+.skyline {
+  width: min(38%, 405px);
+  color: var(--green);
+}
+main:not(.volunteer) {
+  max-width: 1020px;
+  padding-top: 0;
+}
+section {
+  box-shadow: 0 3px 7px #142d2605;
+  background: var(--paper);
+  border-color: var(--rule);
+  border-radius: var(--radius);
+}
+.top {
+  background: var(--ink);
+  color: var(--paper);
+}
+.top span {
+  color: inherit;
+}
+button {
+  font:
+    750 14px "Manrope Variable",
+    system-ui;
+  background: var(--cta);
+  color: var(--onCta);
+}
+button:hover {
+  background: var(--cta);
+  filter: brightness(1.08);
+}
+button.secondary {
+  background: var(--tint);
+  color: var(--ink);
+}
+.row,
+.nextOption {
+  border-color: var(--rule);
+}
+p,
+footer,
+h2 small,
+.raceBody small,
+.timeControls small,
+.source,
+.nextOption {
+  color: var(--subtle);
+}
+progress {
+  accent-color: var(--pin);
+}
+.cards {
+  grid-template-columns: repeat(3, 1fr);
+}
+.cards section {
+  margin-bottom: 0;
+}
+.cards {
+  margin-bottom: 20px;
+}
+.cards strong {
+  font-weight: 800;
+}
+.numbers {
+  display: none;
+}
+[data-design="Night"] {
+  --bg: #0e171f;
+  --paper: #192630;
+  --ink: #eef6fb;
+  --subtle: #b0c3d2;
+  --rule: #334450;
+  --pin: #54dcca;
+  --pinInk: #0c2631;
+  --green: #5ce1cc;
+  --mutedPin: #566678;
+  --accent: #ffcd62;
+  --inkAccent: #191e25;
+  --tint: #213b43;
+  --radius: 8px;
+  --cta: #55deca;
+  --onCta: #10232b;
+  color-scheme: dark;
+}
+[data-design="Night"] .city {
+  --land: #142434;
+  --street: #3c5061;
+  --edge: #25384a;
+  --trees: #1d4140;
+  --water: #21548b;
+  --place: #a0b4c3;
+}
+[data-design="Night"] .geo-main {
+  stroke: #536f82;
+}
+[data-design="Night"] .geo-lane {
+  opacity: 0.5;
+}
+[data-design="Night"] .marker span:before {
+  border-radius: 9px;
+  transform: rotate(0);
+  border: 1px solid #0d1821;
+  outline: 1.5px solid var(--pin);
+  outline-offset: 2px;
+}
+[data-design="Night"] .marker.excluded span:before {
+  outline: none;
+}
+[data-design="Night"] .marker[aria-pressed="true"] span:before {
+  outline-color: var(--accent);
+}
+[data-design="Night"] .skyline {
+  display: none;
+}
+[data-design="Night"] .badge {
+  border-radius: 6px;
+}
+[data-design="Night"] .top {
+  background: #233440;
+  color: var(--ink);
+}
+[data-design="Night"] .reportWarning,
+[data-design="Night"] .timer,
+[data-design="Night"] p[role="alert"] {
+  color: var(--accent);
+}
+[data-design="Night"] .raceNote small,
+[data-design="Night"] .raceNote {
+  color: #113b31;
+}
+[data-design="Night"] .kicker,
+[data-design="Night"] .sub,
+[data-design="Night"] .option span:last-child,
+[data-design="Night"] .numbers {
+  font-family: ui-monospace, monospace;
+}
+[data-design="Night"] .numbers {
+  display: flex;
+  gap: 30px;
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--subtle);
+}
+.numbers b {
+  display: block;
+  font: 750 29px "Manrope Variable";
+  color: var(--green);
+}
+[data-design="Night"] h1 {
+  font-size: 36px;
+}
+[data-design="Night"] .finder {
+  grid-template-columns: minmax(365px, 1fr) minmax(0, 2fr);
+}
+[data-design="Night"] .options {
+  order: -1;
+}
+[data-design="Night"] .finder:has(.expanded) .mapPanel {
+  order: -2;
+}
+[data-design="Dilli"] {
+  --bg: #fcf1dd;
+  --paper: #fffaf1;
+  --ink: #532437;
+  --subtle: #764e48;
+  --rule: #ddc5a6;
+  --pin: #aa3835;
+  --green: #943231;
+  --mutedPin: #796969;
+  --accent: #ffc14c;
+  --inkAccent: #4f1e22;
+  --tint: #ffe4c5;
+  --sun: #ff9c45;
+  --haze: #f7d09d;
+  --radius: 5px;
+  --cta: #a52e2c;
+  --onCta: #fffaf1;
+}
+[data-design="Dilli"] .city {
+  --land: #f8e4c3;
+  --street: #fffcf4;
+  --edge: #e6b48d;
+  --trees: #c7d4a8;
+  --water: #97c4c6;
+  --place: #754436;
+}
+[data-design="Dilli"] .identity b,
+[data-design="Dilli"] h1,
+[data-design="Dilli"] h2,
+[data-design="Dilli"] .option b,
+[data-design="Dilli"] .options .top strong {
+  font-family: Fraunces, Georgia, serif;
+  font-weight: 600;
+}
+[data-design="Dilli"] .mast {
+  padding: 12px 0 0;
+}
+[data-design="Dilli"] .skyline {
+  width: 51%;
+  max-width: 620px;
+}
+[data-design="Dilli"] h1 {
+  font-size: clamp(38px, 4.6vw, 74px);
+}
+[data-design="Dilli"] .filters {
+  background: #532437;
+  color: #fff7e9;
+  border: none;
+  border-radius: 4px;
+}
+[data-design="Dilli"] .filters svg {
+  color: #ffc14c;
+}
+[data-design="Dilli"] .finder {
+  grid-template-columns: 1.35fr minmax(375px, 1fr);
+}
+[data-design="Dilli"] .option b {
+  font-size: 19px;
+}
+[data-design="Dilli"] .options .top strong {
+  font-size: 22px;
+}
+[data-design="Dilli"] .options .top {
+  border-bottom: 2px solid var(--ink);
+}
+[data-design="Dilli"] .detail {
+  border-top: 2px solid var(--ink);
+}
+[data-design="Dilli"] .legend {
+  order: 2;
+  border-top: 1px solid var(--rule);
+}
+[data-design="Dilli"] .detail button {
+  border-radius: 30px;
+}
+@media (max-width: 1100px) {
+  .identity {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0 8px;
+  }
+  .identity span {
+    grid-row: span 2;
+  }
+  .identity small {
+    padding: 0;
+    margin: 0;
+    border: 0;
+    font-size: 10px;
+  }
+  .identity b {
+    font-size: 21px;
+  }
+  nav {
+    padding: 12px 20px;
+  }
+}
+@media (max-width: 850px) {
+  nav {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    padding: 11px 14px;
+    gap: 12px;
+  }
+  .preview {
+    grid-row: 2;
+    grid-column: span 2;
+    justify-content: center;
+  }
+  .preview button {
+    justify-content: center;
+    flex: 1;
+  }
+  nav label {
+    display: grid;
+    gap: 2px;
+    font-size: 11px;
+  }
+  nav select {
+    padding: 6px;
+    font-size: 13px;
+    max-width: 150px;
+  }
+  .identity small {
+    white-space: normal;
+    max-width: 120px;
+  }
+  .mast {
+    padding: 18px 0 14px;
+  }
+  .kicker {
+    font-size: 9px;
+    letter-spacing: 0.1em;
+  }
+  .skyline {
+    display: none;
+  }
+  [data-design="Dilli"] .mast {
+    display: block;
+  }
+  [data-design="Dilli"] .skyline {
+    display: block;
+    margin-left: auto;
+    width: 90%;
+    margin-top: -10px;
+  }
+  [data-design="Night"] .mast {
+    display: block;
+  }
+  [data-design="Night"] .numbers {
+    gap: 16px;
+    margin-top: 12px;
+    font-size: 10px;
+  }
+  .numbers b {
+    font-size: 19px;
+  }
+  .cards {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 420px) {
+  .identity {
+    display: block;
+  }
+  .identity small {
+    display: block;
+  }
+  .identity span {
+    display: none;
+  }
+  nav select {
+    max-width: 140px;
+  }
+  .cards {
+    grid-template-columns: 1fr;
+  }
+  .kicker {
+    letter-spacing: 0.05em;
+  }
+}
+@media (min-width: 1050px) {
+  [data-design="Dilli"] .finder {
+    display: block;
+  }
+  [data-design="Dilli"] .mapPanel {
+    display: grid;
+    grid-template-columns: 1fr 310px;
+    grid-template-rows: 1fr auto;
+  }
+  [data-design="Dilli"] .detail {
+    grid-area: 1/2/3/3;
+    align-content: center;
+    border-top: 0;
+    border-left: 1px solid var(--rule);
+    background: repeating-linear-gradient(
+        -45deg,
+        #f7dfbd 0 1px,
+        transparent 1px 4px
+      )
+      top center / 100% 12px no-repeat;
+  }
+  [data-design="Dilli"] .detail h2 {
+    font-size: 35px;
+    line-height: 1.12;
+    margin: 12px 0 22px;
+  }
+  [data-design="Dilli"] .detail h2 small {
+    display: block;
+    margin-top: 10px;
+    font: 600 14px "Manrope Variable";
+  }
+  [data-design="Dilli"] .detail .facts > small {
+    display: block;
+    margin: 6px 0 16px;
+  }
+  [data-design="Dilli"] .detail button {
+    width: 100%;
+  }
+  [data-design="Dilli"] .city:not(.expanded) {
+    min-height: 345px;
+  }
+  [data-design="Dilli"] .options {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  [data-design="Dilli"] .options > :not(.option) {
+    grid-column: 1/-1;
+  }
+  [data-design="Dilli"] .options .option {
+    border-right: 1px solid var(--rule);
+    gap: 9px;
+    padding: 15px;
+  }
+  [data-design="Dilli"] .options .option b {
+    font-size: 17px;
+  }
+  [data-design="Dilli"] .options .option small {
+    font-size: 11px;
+  }
+}
+.options footer {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+}
+.metrics,
+.metrics strong {
+  color: var(--ink);
+}
+.offline,
+.offset {
+  color: #794212;
+}
+.marker strong {
+  pointer-events: none;
+}

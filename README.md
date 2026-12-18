@@ -1,4 +1,4 @@
-# WarmLink · Stage 5
+# WarmLink · Stage 6 design preview
 
 Find a Delhi shelter that can take an entire group and has a recent availability report. This Winter Hacks 2026 prototype uses fictional sites, requests and operator identities. No real beds are reserved. Keep it on localhost. The demo role selector is not authentication.
 
@@ -15,6 +15,24 @@ npm start
 Open http://127.0.0.1:5173 in Windows. Stop with Ctrl+C. If busy, use PORT=5174 npm start and change the browser port. Use npm run dev to rebuild and serve after edits. npm run check type-checks, builds with Vite and runs the Node tests using isolated databases.
 
 Upgrading preserves existing requests. Each pre-upgrade hold gets a single 15-minute grace period on the first Stage 5 start. Checked-in groups stay checked in. The coordinator's Reset demo button **deletes** simulated stays and history and restores the original clock and six demo reports. It clears outstanding verification requests. Use it only if you want a fresh scenario.
+
+## Compare three designs
+
+Start with `npm run demo` after building. Switch between **A Atlas**, **B Night** and **C Dilli** in the top bar. Each preview uses the same desk, filters and fictional shelters. The choice is saved in this tab. Final styling of the other roles is pending design selection.
+
+- **Atlas** pairs an illustrated Delhi skyline with a synchronised ranked list and map. Reference [mapcn Store Locator](https://www.mapcn.dev/blocks/store-locator).
+- **Night** places network counts above a compact list and dark map. Verified counts cover the whole network, while eligibility applies to this group. Reference [mapcn Logistics Network](https://www.mapcn.dev/blocks/logistics-network).
+- **Dilli** gives a wide map and selected shelter priority over a comparison grid on larger screens. Reference [Esri Nearby](https://doc.arcgis.com/en/instant-apps/latest/create-apps/nearby.htm).
+
+These are original layouts. The references informed the interaction patterns. No template service or API key is required.
+
+### Map checks
+
+1. Drag or swipe across central Delhi. Zoom using the wheel, pinch or the plus and minus buttons. Focus the map and use the arrow keys. Wait for a desk poll and confirm your view stays put.
+2. Select a numbered pin and check the corresponding list entry. Select a distant list entry at high zoom and check that the map brings the pin into view. Use **Show all shelters** to fit the six pins again. Try **Expand map** and **Shrink map**.
+3. Switch designs without losing your filter choices. Try the flow on a phone. Map movement changes the view only. Distances and matches still start at the chosen landmark.
+
+The offline extract covers central Delhi and its surroundings. It omits minor features and uses approximate neighbourhood labels. It cannot provide directions or real shelter information.
 
 ## Try expiry and recovery
 
@@ -57,7 +75,7 @@ When Yamuna has five free places and a fresh report, submit two separate request
 
 ## How it works
 
-- The same matching module powers the React view and server-side validation. Map pins use preset coordinates on an illustrative offline diagram. Distances use the Haversine formula. The dashed line shows straight-line distance, not a travel route.
+- The same matching module powers the React view and server-side validation. Map pins use preset coordinates on a simplified local Delhi street map. Distances use the Haversine formula. The dashed line shows straight-line distance, not a travel route.
 - Exclude insufficient capacity, incompatible family requirements and missing, future or expired reports. The 60-minute threshold is a demo assumption. Reports persist across restarts. A shelter operator can reconfirm the displayed free count. Eligible sites sort by unrounded distance, then stable site name.
 - The Node API checks eligibility again inside the SQLite write transaction at approval. A pending request consumes no capacity. A hold or check-in counts once. Only a hold expires automatically. Simulated identity comes from a per-tab role header. The local AWS Cedar engine evaluates operator permissions against the shelter. Choose Cedar check to run the four-role diagnostic.
 - No AWS credentials, paid APIs or external map tiles are needed. The first npm install needs internet. The SQLite database is excluded from Git.
@@ -68,6 +86,14 @@ When Yamuna has five free places and a fresh report, submit two separate request
 - Each desk POST requires an `Idempotency-Key` of 8–128 ASCII letters, digits, hyphens or underscores. The key is scoped to the demo actor. A repeated operation returns the original receipt and the current queue. A different payload with the same key is refused. A capacity conflict returns HTTP 409 with a saved decision.
 - Use **Retry safely** after an interrupted response in the same tab. A separate click on Request stay starts a new request. Receipts persist after restarts and demo resets to prevent delayed replays. A fresh database clears all receipts. Demo actors share the same local queue.
 
+## Map data and attribution
+
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The derived database [delhi.json](delhi.json) is distributed under ODbL 1.0. The six fictional shelter fixtures are maintained separately.
+
+The source was the [BBBike New Delhi extract](https://download.bbbike.org/osm/bbbike/NewDelhi/) downloaded on 18 December 2026. The optional generator clips, simplifies and projects selected ways and polygons into local SVG paths. To refresh it, use a separate Python environment with osmium 4.4.0 and shapely 2.2.0, download NewDelhi.osm.pbf, then run `python scripts/delhi.py /path/to/NewDelhi.osm.pbf` from the repository root. Normal installs use the included data.
+
 ## Credits
+
+[Leaflet](https://leafletjs.com/) provides map interaction. Lucide supplies interface icons. Manrope and Fraunces are bundled via Fontsource. See [third-party notices](docs/map-notices.txt).
 
 OpenAI Codex assisted with implementation, tests and documentation. Dependencies and licenses are listed in package-lock.json. [Cedar](https://github.com/cedar-policy/cedar) uses Apache-2.0.
