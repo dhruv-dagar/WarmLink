@@ -1,10 +1,4 @@
 .city {
-  --land: #f1f0e7;
-  --street: white;
-  --edge: #d7d7c6;
-  --trees: #c2dfc1;
-  --water: #93cfe5;
-  --place: #526969;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -290,4 +284,24 @@
 }
 .city {
   container-type: inline-size;
+}
+.city .leaflet-control-scale {
+  pointer-events: none;
+  margin: 0 0 8px 10px;
+}
+.city .leaflet-control-scale-line {
+  border-color: #65403b;
+  color: var(--ink);
+  background: #fffaf1de;
+  text-shadow: none;
+  font-size: 10px;
+}
+@media (max-width: 850px) {
+  .city .leaflet-control-scale {
+    margin: 0 0 4px 6px;
+  }
+  .tools button {
+    width: 40px;
+    height: 40px;
+  }
 }

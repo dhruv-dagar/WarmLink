@@ -59,7 +59,7 @@ main.volunteer {
   letter-spacing: -0.04em;
 }
 .options .top span {
-  color: var(--green);
+  color: var(--red);
   font-size: 13px;
   font-weight: 800;
   letter-spacing: 0;
@@ -94,9 +94,13 @@ main.volunteer {
   margin-right: 5px;
 }
 .legend span:nth-child(2):before {
-  background: var(--pin);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px #a46310;
 }
 .legend span:nth-child(3):before {
+  background: var(--pin);
+}
+.legend span:nth-child(4):before {
   background: var(--mutedPin);
 }
 .legend small {
@@ -134,7 +138,7 @@ main.volunteer {
 .sub {
   font-weight: 800;
   font-size: 10px;
-  color: var(--green);
+  color: var(--red);
   letter-spacing: 0.13em;
   text-transform: uppercase;
 }

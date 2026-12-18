@@ -14,6 +14,7 @@ const CityMap = React.lazy(() =>
 import { MapPinned, Users, HouseHeart, ArrowRight, Clock3 } from "lucide-react";
 
 export function Finder({
+  feedback,
   sites,
   now,
   busy,
@@ -21,6 +22,7 @@ export function Finder({
   verify,
   request,
 }: {
+  feedback: React.ReactNode;
   sites: Availability[];
   now: number;
   busy: boolean;
@@ -117,11 +119,12 @@ export function Finder({
           </React.Suspense>
           <div className="legend">
             <span>Start</span>
+            <span>Selected</span>
             <span>Eligible</span>
             <span>Excluded</span>
             <small>Delhi · Offline map</small>
           </div>
-          <div className="detail">
+          <div className="detail" aria-live="polite">
             <div className="facts">
               <div className="sub">
                 {focus === eligible[0]
@@ -132,7 +135,7 @@ export function Finder({
               </div>
               <h2>
                 {focus.site} shelter{" "}
-                <small>· {focus.km.toFixed(2)} km straight-line</small>
+                <small>{focus.km.toFixed(2)} km straight-line</small>
               </h2>
               <div>
                 {focus.free} of {focus.total} free ·{" "}
@@ -171,6 +174,7 @@ export function Finder({
                 <ArrowRight size={18} />
               </button>
             )}
+            {feedback}
           </div>
         </section>
         <section className="options">
@@ -201,7 +205,7 @@ export function Finder({
               aria-pressed={m === focus}
               onClick={() => {
                 pick(m.site);
-                if (window.innerWidth <= 850)
+                if (window.innerWidth < 1050)
                   document
                     .querySelector(".detail")
                     ?.scrollIntoView({ block: "center" });

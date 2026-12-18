@@ -1,135 +1,12 @@
 * {
   box-sizing: border-box;
 }
-body {
-  background: #f6f5f0;
-  color: #132f42;
-  font:
-    16px system-ui,
-    sans-serif;
-}
-header,
-header b,
-.top,
-.row,
-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-header {
-  background: #102b3d;
-  color: white;
-  padding: 20px 6%;
-}
-header b {
-  font-size: 23px;
-  letter-spacing: -1px;
-}
-header small {
-  color: #ffd399;
-}
 main {
-  max-width: 790px;
-  padding: clamp(42px, 9vh, 108px) 20px;
+  padding: 0 clamp(14px, 5vw, 82px) 72px;
   margin: auto;
 }
-.kicker {
-  font-size: 12px;
-  letter-spacing: 2px;
-  font-weight: 750;
-  color: #92601b;
-}
 h1 {
-  font-size: clamp(36px, 5vw, 55px);
   letter-spacing: -0.05em;
-  line-height: 1.1;
-  margin: 14px 0;
-}
-p {
-  color: #526674;
-  line-height: 1.6;
-  max-width: 610px;
-  margin: 0 0 32px;
-}
-section {
-  border: 1px solid #dedfd9;
-  border-radius: 18px;
-  overflow: hidden;
-  background: white;
-  box-shadow: 0 10px 32px #162d4009;
-}
-.top,
-.row,
-footer,
-[role="alert"] {
-  padding: 18px clamp(14px, 3vw, 30px);
-}
-.top {
-  background: #1b3b50;
-  color: white;
-}
-.top span {
-  font-size: 14px;
-  color: #ffda9a;
-}
-.row {
-  border-bottom: 1px solid #e9edee;
-  font-weight: 550;
-  display: grid;
-  grid-template-columns: 1fr auto;
-}
-em {
-  font: 650 13px system-ui;
-  padding: 6px 14px;
-  border-radius: 24px;
-  background: #f2eeee;
-  color: #803c36;
-}
-.Allow {
-  background: #ddf5e9;
-  color: #116549;
-}
-footer {
-  color: #486272;
-}
-button {
-  cursor: pointer;
-  background: #ffba60;
-  color: #122d40;
-  font: 700 14px system-ui;
-  border: none;
-  border-radius: 9px;
-  padding: 12px 18px;
-}
-button:hover {
-  background: #ffc779;
-}
-nav {
-  background: #102b3d;
-  color: white;
-  float: right;
-  padding: 16px 5%;
-  font-size: 14px;
-}
-main {
-  clear: both;
-  padding-top: 40px;
-}
-.cards {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-  margin-top: 25px;
-}
-.cards section {
-  padding: 18px;
-  text-transform: capitalize;
-}
-section {
-  margin-bottom: 18px;
 }
 h2 {
   margin: 8px 0;
@@ -137,67 +14,108 @@ h2 {
 }
 h2 small {
   font-size: 14px;
-  color: #516572;
   text-transform: none;
   font-weight: 500;
 }
+p {
+  line-height: 1.6;
+  max-width: 610px;
+  margin: 0 0 24px;
+}
+section {
+  border: 1px solid;
+  overflow: hidden;
+  margin-bottom: 18px;
+}
+.top,
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.top,
+.row,
+footer,
+[role="alert"] {
+  padding: 18px clamp(14px, 2vw, 25px);
+}
+.top span {
+  font-size: 13px;
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid;
+  font-weight: 550;
+}
+.row:last-child {
+  border-bottom: 0;
+}
+em {
+  font:
+    750 13px "Manrope Variable",
+    sans-serif;
+  padding: 5px 12px;
+  border-radius: 22px;
+  background: #f9e3d9;
+  color: #872b24;
+}
+em.Allow,
+em[data-status="Held"],
+em[data-status="Checked in"] {
+  background: #daeee1;
+  color: #1b593e;
+}
+em[data-status="Pending"] {
+  color: #754014;
+  background: #ffe5a9;
+}
+em[data-status="Checked out"],
+em[data-status="Cancelled"] {
+  background: #ede7dd;
+  color: #624e48;
+}
+button {
+  cursor: pointer;
+  border: none;
+  border-radius: 7px;
+  padding: 12px 18px;
+}
+nav {
+  font-size: 14px;
+}
 progress {
   width: 100%;
-  accent-color: #18725e;
-  height: 11px;
+  height: 9px;
 }
 input,
 select {
   padding: 10px;
-  border: 1px solid #c7d0d4;
+  border: 1px solid;
   border-radius: 8px;
-  background: white;
-  color: #132f42;
   font-size: 16px;
   text-transform: capitalize;
 }
-form.row {
-  display: flex;
-  align-items: end;
-}
-form label {
-  flex: 1;
-  font-size: 14px;
-}
-form input,
-form select {
-  display: block;
-  width: 100%;
-  margin-top: 6px;
-  min-width: 88px;
-}
-.actions {
+.actions,
+.needReport {
   grid-column: 1/-1;
 }
 .actions:empty {
   display: none;
 }
-.secondary {
-  background: #eee;
-}
-[role="alert"] {
+[role="alert"],
+.needReport {
   color: #963926;
 }
 @media (max-width: 760px) {
-  nav {
-    float: none;
-    padding-bottom: 0;
-  }
-  header {
-    padding: 14px 5%;
-  }
-  .cards section {
-    padding: 12px;
-  }
   h2 small {
     display: block;
   }
-  form button {
-    width: 100%;
+  main {
+    padding-inline: 14px;
   }
 }

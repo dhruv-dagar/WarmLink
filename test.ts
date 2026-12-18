@@ -232,3 +232,74 @@ test("migrate existing stays without losing a hold or refreshing stale timestamp
     1,
   );
 });
+
+test("operator panels check the assigned and comparison shelters against Cedar", async (t) => {
+  const db = openDb(":memory:");
+  const server = app(db).listen(0, "127.0.0.1");
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+  await once(server, "listening");
+  const addr = server.address();
+  assert(addr && typeof addr === "object");
+  const desk = async (role: number) =>
+    (
+      await fetch("http://127.0.0.1:" + addr.port + "/api/desk", {
+        headers: { "x-demo-role": String(role) },
+      })
+    ).json();
+  for (const [role, site] of [
+    [2, "yamuna"],
+    [3, "ridge"],
+    [7, "peepal"],
+  ] as const) {
+    assert.deepEqual((await desk(role)).permissions, [
+      { site, allowed: true },
+      { site: site === "yamuna" ? "ridge" : "yamuna", allowed: false },
+    ]);
+  }
+  assert.deepEqual((await desk(1)).permissions, []);
+  assert.deepEqual((await desk(4)).permissions, []);
+});
+
+test("desk shows the latest decision time, actor and conflict to the correct roles", async (t) => {
+  const db = openDb(":memory:");
+  const server = app(db).listen(0, "127.0.0.1");
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+  await once(server, "listening");
+  const addr = server.address();
+  assert(addr && typeof addr === "object");
+  const rows = async (role: number) =>
+    (
+      await (
+        await fetch("http://127.0.0.1:" + addr.port + "/api/desk", {
+          headers: { "x-demo-role": String(role) },
+        })
+      ).json()
+    ).rows;
+  const request = { action: "request", size: 4, site: "yamuna", family: true };
+  const first = change(db, 1, request).id;
+  const second = change(db, 1, request).id;
+  change(db, 2, { action: "approve", id: first });
+  change(db, 2, { action: "approve", id: second });
+  const at = db
+    .prepare("SELECT at FROM history WHERE stay=? ORDER BY id DESC LIMIT 1")
+    .get(second)!.at;
+  for (const role of [1, 2, 4]) {
+    const result = await rows(role);
+    assert.equal(result[0].updatedBy, "Yamuna operator");
+    assert.equal(result[0].updated, at);
+    assert.equal(result[0].status, "Conflict");
+    assert.equal(result[1].status, "Held");
+  }
+  assert.deepEqual(await rows(3), []);
+  change(db, 4, { action: "advance", minutes: 15 });
+  const expired = (await rows(2))[1];
+  assert.equal(expired.status, "Expired");
+  assert.equal(expired.updatedBy, "System");
+  assert.equal(expired.updated, expired.expires);
+});

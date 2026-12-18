@@ -1,34 +1,5 @@
-import { useState } from "react";
 import { HouseHeart } from "lucide-react";
 
-const styles = ["Atlas", "Night", "Dilli"];
-export function Preview() {
-  const [active, set] = useState(
-    () => styles.find((s) => s === sessionStorage.design) ?? styles[0],
-  );
-  function choose(style: string) {
-    document.documentElement.dataset.design = style;
-    sessionStorage.design = style;
-    set(style);
-  }
-  return (
-    <div className="preview" role="group" aria-label="Preview a design">
-      {styles.map((name, i) => (
-        <button
-          key={name}
-          type="button"
-          aria-pressed={active === name}
-          onClick={() => choose(name)}
-        >
-          <b>{"ABC"[i]}</b>
-          {name}
-        </button>
-      ))}
-    </div>
-  );
-}
-document.documentElement.dataset.design =
-  styles.find((s) => s === sessionStorage.design) ?? styles[0];
 export function Brand() {
   return (
     <div className="identity">

@@ -1,4 +1,4 @@
-# WarmLink · Stage 6 design preview
+# WarmLink · Stage 6 · Dilli
 
 Find a Delhi shelter that can take an entire group and has a recent availability report. This Winter Hacks 2026 prototype uses fictional sites, requests and operator identities. No real beds are reserved. Keep it on localhost. The demo role selector is not authentication.
 
@@ -14,23 +14,24 @@ npm start
 
 Open http://127.0.0.1:5173 in Windows. Stop with Ctrl+C. If busy, use PORT=5174 npm start and change the browser port. Use npm run dev to rebuild and serve after edits. npm run check type-checks, builds with Vite and runs the Node tests using isolated databases.
 
-Upgrading preserves existing requests. Each pre-upgrade hold gets a single 15-minute grace period on the first Stage 5 start. Checked-in groups stay checked in. The coordinator's Reset demo button **deletes** simulated stays and history and restores the original clock and six demo reports. It clears outstanding verification requests. Use it only if you want a fresh scenario.
+Upgrading preserves existing requests. Each pre-upgrade hold gets a single 15-minute grace period on the first start with timed holds. Checked-in groups stay checked in. The coordinator's Reset demo button **deletes** simulated stays and history and restores the original clock and six demo reports. It clears outstanding verification requests. Use it only if you want a fresh scenario.
 
-## Compare three designs
+## Dilli walkthrough
 
-Start with `npm run demo` after building. Switch between **A Atlas**, **B Night** and **C Dilli** in the top bar. Each preview uses the same desk, filters and fictional shelters. The choice is saved in this tab. Final styling of the other roles is pending design selection.
+Run `npm run demo` after building to use a fresh in-memory desk. Each browser tab has its own role. Try the following in three tabs or switch roles within one tab.
 
-- **Atlas** pairs an illustrated Delhi skyline with a synchronised ranked list and map. Reference [mapcn Store Locator](https://www.mapcn.dev/blocks/store-locator).
-- **Night** places network counts above a compact list and dark map. Verified counts cover the whole network, while eligibility applies to this group. Reference [mapcn Logistics Network](https://www.mapcn.dev/blocks/logistics-network).
-- **Dilli** gives a wide map and selected shelter priority over a comparison grid on larger screens. Reference [Esri Nearby](https://doc.arcgis.com/en/instant-apps/latest/create-apps/nearby.htm).
+1. **Volunteer** — Choose Delhi Gate, group size four and family accommodation. Request Yamuna twice to represent two families. The map and list use the same eligibility rules. A blue dot marks the starting point, an amber pin marks the selection, and the detail panel explains eligibility.
+2. **Yamuna operator** — Check the Cedar panel. It evaluates the current role for Yamuna and a comparison shelter using the server's local policy. Approve each request. Expect one hold, one conflict and one free place. The queue shows who made the latest decision and when. A Cedar allow decision still requires enough free places and a current report.
+3. **Coordinator** — Review the network and the two requests. The verified total excludes outdated and missing reports. Use the shortcuts to inspect activity or try the isolated simulator. Times are in IST and use the simulation clock.
+4. **Volunteer** — Select the suggested Ridge follow-up for the conflicting family. The Ridge operator must approve the new request. A pending follow-up holds no places.
 
-These are original layouts. The references informed the interaction patterns. No template service or API key is required.
+Try the same flow at phone width. The operator sees the assigned shelter's report and queue. The coordinator sees reports across the network. The standalone Cedar check uses a fixed Yamuna example. The design uses an original Delhi skyline and a map-first layout informed by [Esri Nearby](https://doc.arcgis.com/en/instant-apps/latest/create-apps/nearby.htm).
 
 ### Map checks
 
 1. Drag or swipe across central Delhi. Zoom using the wheel, pinch or the plus and minus buttons. Focus the map and use the arrow keys. Wait for a desk poll and confirm your view stays put.
 2. Select a numbered pin and check the corresponding list entry. Select a distant list entry at high zoom and check that the map brings the pin into view. Use **Show all shelters** to fit the six pins again. Try **Expand map** and **Shrink map**.
-3. Switch designs without losing your filter choices. Try the flow on a phone. Map movement changes the view only. Distances and matches still start at the chosen landmark.
+3. Resize to phone width and check that all six pins fit after selecting **Show all shelters**. Map movement changes the view only. Distances and matches still start at the chosen landmark.
 
 The offline extract covers central Delhi and its surroundings. It omits minor features and uses approximate neighbourhood labels. It cannot provide directions or real shelter information.
 

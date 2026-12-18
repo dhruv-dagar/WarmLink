@@ -95,6 +95,8 @@ function frame(map: L.Map, origin: Point) {
 }
 function resize(map: L.Map, origin: Point) {
   map.invalidateSize({ pan: false });
+  // The old desktop minimum would otherwise clamp the fit calculation on phones.
+  map.setMinZoom(0);
   const min = Math.ceil(map.getBoundsZoom(bounds, true) * 4) / 4;
   map.setMinZoom(Math.max(11.75, min));
   frame(map, origin);
@@ -144,6 +146,9 @@ export function CityMap({
     map.on("zoomend", () => zoom(map.getZoom()));
     resize(map, current.current);
     baseLayer(map);
+    L.control
+      .scale({ imperial: false, maxWidth: 84, position: "bottomleft" })
+      .addTo(map);
     const markers = new Map<string, L.Marker>();
     for (const site of catalog) {
       const icon = L.divIcon({
@@ -215,7 +220,7 @@ export function CityMap({
             className={"marker" + (m.reasons.length ? " excluded" : "")}
             aria-pressed={m.site === focus.site}
             aria-label={"Inspect " + m.site}
-            title={m.site}
+            title={m.site + " · " + (m.reasons.join(" · ") || m.free + " free")}
             onFocus={(e) => {
               if (e.currentTarget.matches(":focus-visible"))
                 engine.current?.map.panInside(coords(m), {
