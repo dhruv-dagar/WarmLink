@@ -13,11 +13,12 @@ Try the same flow at phone width. The operator sees the assigned shelter's repor
 
 ## Map checks
 
-1. Choose **All Delhi** to see the Delhi NCT outline. The numbered circle groups the six central shelters. Zoom into Narela in the north, Najafgarh in the west, Asola in the south or Shahdara in the east. Tap the circle or use **Show all shelters** to return. Drag or swipe to pan. Zoom using the wheel, pinch or the plus and minus buttons. Focus the map and use the arrow keys. Wait for a desk poll and confirm your view stays put.
-2. Select a numbered pin and check the corresponding list entry. Select a distant list entry at high zoom and check that the map brings the pin into view. Use **Show all shelters** to fit the six pins again. Try **Expand map** and **Shrink map**.
-3. Resize to phone width and check that all six pins fit after selecting **Show all shelters**. Map movement changes the view only. Distances and matches still start at the chosen landmark.
+1. Type **Dwa** in **Starting point** and select **Dwarka**. With four people and fresh reports, Amaltas should be first. Try **Narela** for Kesar, **Rohini** for Chinar, **Najafgarh** for Banyan, **Badarpur** for Palash and **Dilshad Garden** for Champa. Turn on family accommodation in Badarpur to exclude Palash.
+2. Choose **All Delhi**. The circle groups six central shelters. The other six have individual pins. Tap the hatched area outside the outline and check the previous start stays in place. Tap inside Delhi to move the blue dot. Drag the dot to change the start again. The name describes the closest search entry to your pin.
+3. Select a shelter in the list or on the map. Use **Fit start and shelter** to bring both locations into view. Swipe or drag the background to pan without changing the start. Zoom with the wheel, pinch or the plus and minus buttons. Check **Expand map** and **Shrink map** at phone width.
+4. Use a fictional pin near Dwarka to request Amaltas for four. Decline as the Amaltas operator. Return as Volunteer. The alternative should use the saved pin even if the current search has returned to Delhi Gate. With fresh reports, request Banyan and check the new request shows the same start.
 
-The offline map covers the full National Capital Territory of Delhi. Hatching marks land outside the NCT. The six fictional shelters and the three starting landmarks remain in central Delhi. It omits minor features and uses approximate neighbourhood labels. It cannot provide directions or real shelter information.
+The map and search work without external services. Named choices use saved landmark IDs. A pin is checked against the displayed Delhi boundary and rounded to a nearby in-bounds grid point before submission. The dashed line shows direct distance. The estimated walk assumes a 30% detour and 4 km/h. It does not trace a street route or extend a hold.
 
 ## Try expiry and recovery
 

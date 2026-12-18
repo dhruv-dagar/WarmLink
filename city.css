@@ -312,7 +312,7 @@
 }
 .district[hidden],
 .city[data-detail="city"]
-  :is(.geo-lane, .geo-rail, .geo-casing, .userDot, .leaflet-overlay-pane) {
+  :is(.geo-lane, .geo-rail, .geo-casing, .leaflet-overlay-pane) {
   display: none;
 }
 .city[data-detail="city"] .geo-main {
@@ -352,4 +352,73 @@
   padding: 0 12px;
   min-height: 38px;
   border-radius: 0 8px 8px 0;
+}
+.city .userDot {
+  cursor: grab;
+  background: radial-gradient(
+    circle,
+    #2872e6 0 6px,
+    white 7px 9px,
+    #286cec36 10px
+  );
+  border: 0;
+  box-shadow: none;
+}
+.city .userDot:active {
+  cursor: grabbing;
+}
+.city .mapLabel {
+  max-width: calc(100% - 20px);
+}
+.mapLabel span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mapLabel .extent,
+.mapLabel i {
+  flex: none;
+}
+.city[data-detail="city"] .marker {
+  width: 20px;
+  height: 20px;
+  top: -20px;
+  left: -10px;
+}
+.city[data-detail="city"] .marker span {
+  width: 20px;
+  height: 20px;
+  font-size: 10px;
+}
+.city[data-detail="city"] .userDot:not(:active) {
+  transform-origin: center;
+  background: radial-gradient(
+    circle,
+    #2872e6 0 4px,
+    white 5px 6px,
+    #286cec36 7px 8px,
+    transparent 9px
+  );
+  clip-path: circle(9px);
+}
+.city[data-detail="city"] .marker strong {
+  display: none;
+}
+.city[data-detail="city"] .cluster {
+  transform: translate(-80%, -100%);
+  width: 30px;
+  height: 30px;
+}
+.pinNotice {
+  position: absolute;
+  top: 58px;
+  left: 8px;
+  right: 55px;
+  z-index: 600;
+  background: var(--paper);
+  color: var(--red);
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent);
+  pointer-events: none;
+  font-size: 13px;
 }

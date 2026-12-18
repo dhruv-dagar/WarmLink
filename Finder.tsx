@@ -2,16 +2,25 @@ import React, { useState } from "react";
 import {
   ageLabel,
   warning,
-  origins,
+  walkingEstimate,
   rank,
   freshnessMinutes,
   type Availability,
 } from "./matching.ts";
+import { describeStart, type Start } from "./locations.ts";
+import { StartSearch } from "./StartSearch.tsx";
+import { holdMs, minute } from "./clock.ts";
 import "./finder.css";
 const CityMap = React.lazy(() =>
   import("./CityMap.tsx").then((m) => ({ default: m.CityMap })),
 );
-import { MapPinned, Users, HouseHeart, ArrowRight, Clock3 } from "lucide-react";
+import {
+  Footprints,
+  Users,
+  HouseHeart,
+  ArrowRight,
+  Clock3,
+} from "lucide-react";
 
 export function Finder({
   feedback,
@@ -28,14 +37,13 @@ export function Finder({
   busy: boolean;
   onSelectionChange: () => void;
   verify: (site: string) => void;
-  request: (
-    site: string,
-    size: number,
-    family: boolean,
-    origin: number,
-  ) => void;
+  request: (site: string, size: number, family: boolean, origin: Start) => void;
 }) {
-  const [start, move] = useState(0);
+  const [start, move] = useState<Start>(0);
+  function relocate(location: Start) {
+    move(location);
+    pick("");
+  }
   const [count, edit] = useState("4");
   const [family, toggle] = useState(false);
   const [selection, refreshSelection] = useState(0);
@@ -46,7 +54,7 @@ export function Finder({
     setPicked(site);
   }
   const size = Number(count);
-  const origin = origins[start];
+  const origin = React.useMemo(() => describeStart(start), [start]);
   const matches = rank(sites, origin, size, family, now);
   const eligible = matches.filter((s) => !s.reasons.length);
   const focus =
@@ -57,27 +65,12 @@ export function Finder({
         m.reasons.length === 1 && m.reasons.includes("Verification required"),
     ) ??
     matches[0];
+  const walk = walkingEstimate(focus.km);
   const valid = Number.isSafeInteger(size) && size > 0;
   return (
     <>
       <section className="filters">
-        <label>
-          <MapPinned size={18} />
-          Starting point
-          <select
-            value={start}
-            onChange={(e) => {
-              move(Number(e.target.value));
-              pick("");
-            }}
-          >
-            {origins.map((o, i) => (
-              <option key={o.name} value={i}>
-                {o.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <StartSearch name={origin.name} choose={relocate} />
         <label>
           <Users size={18} />
           Group size
@@ -104,6 +97,10 @@ export function Finder({
           Family accommodation
         </label>
       </section>
+      <p className="pinHint">
+        Tap inside Delhi or drag the blue dot to change your start. Use
+        fictional locations only.
+      </p>
       <div className="finder">
         <section className="mapPanel">
           <React.Suspense
@@ -111,8 +108,10 @@ export function Finder({
           >
             <CityMap
               matches={matches}
+              relocate={relocate}
               origin={origin}
               selection={selection}
+              manual={!!picked}
               focus={focus}
               pick={pick}
             />
@@ -122,7 +121,6 @@ export function Finder({
             <span>Selected</span>
             <span>Eligible</span>
             <span>Excluded</span>
-            <small>Delhi · Offline map</small>
           </div>
           <div className="detail" aria-live="polite">
             <div className="facts">
@@ -137,6 +135,15 @@ export function Finder({
                 {focus.site} shelter{" "}
                 <small>{focus.km.toFixed(2)} km straight-line</small>
               </h2>
+              <div className="walk">
+                <Footprints size={17} /> Est. walk · {walk.km.toFixed(2)} km ·{" "}
+                {walk.minutes} min
+              </div>
+              {walk.minutes > holdMs / minute && !focus.reasons.length && (
+                <small className="reportWarning">
+                  May exceed the {holdMs / minute}-minute hold.
+                </small>
+              )}
               <div>
                 {focus.free} of {focus.total} free ·{" "}
                 {focus.family ? "Families welcome" : "Adults only"}
@@ -232,7 +239,8 @@ export function Finder({
             <Clock3 size={17} />
             <span>
               Reports expire after {freshnessMinutes} minutes. Only operator
-              approval holds places.
+              approval holds places. Walking estimates use 1.3 × straight-line
+              distance at 4 km/h. No route or crossing data.
             </span>
           </footer>
         </section>

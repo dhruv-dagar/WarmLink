@@ -272,3 +272,95 @@ main.volunteer {
     height: 24px;
   }
 }
+.locationField {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.lookup {
+  position: relative;
+  width: 220px;
+  min-width: 0;
+}
+.filters .lookup input {
+  text-transform: none;
+  width: 100%;
+  padding-right: 34px;
+  text-overflow: ellipsis;
+}
+.filters .lookup svg {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ink);
+  pointer-events: none;
+}
+.placeList {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  min-width: 100%;
+  width: max-content;
+  max-width: 230px;
+  max-height: min(265px, 40vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  z-index: 1200;
+  box-shadow: 0 8px 22px #38142125;
+}
+.placeList div {
+  padding: 12px;
+  cursor: pointer;
+}
+.placeList [aria-selected="true"],
+.placeList div:hover {
+  background: var(--tint);
+}
+p.pinHint {
+  font-size: 13px;
+  line-height: 1.5;
+  margin: -7px 0 13px;
+}
+.facts .walk {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 750;
+  color: var(--pin);
+  margin: 9px 0 3px;
+  font-size: 13px;
+}
+@media (max-width: 850px) {
+  .locationField {
+    width: 100%;
+    gap: 6px;
+  }
+  .locationField label {
+    white-space: nowrap;
+  }
+  .lookup {
+    width: 55%;
+    flex-shrink: 0;
+  }
+  .placeList {
+    left: auto;
+    right: 0;
+  }
+}
+@media (max-width: 365px) {
+  .locationField label svg {
+    display: none;
+  }
+  .lookup {
+    width: 51%;
+  }
+}
+section.filters {
+  overflow: visible;
+}

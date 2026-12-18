@@ -127,7 +127,7 @@ test("Haversine distance is symmetric and measured in kilometres", () => {
   assert.ok(Math.abs(distance(a, b) - 111.195) < 0.001);
 });
 test("Delhi Gate skips both nearer shelters and keeps the group intact", () => {
-  const matches = rank(fixtures, origins[0], 4, false, now);
+  const matches = rank(fixtures.slice(0, 6), origins[0], 4, false, now);
   assert.deepEqual(
     matches.filter((m) => !m.reasons.length).map((m) => m.site),
     ["yamuna", "gulmohar", "ridge"],
@@ -213,7 +213,7 @@ test("migrate existing stays without losing a hold or refreshing stale timestamp
   const path = dir + "/test.sqlite";
   let db = openDb(path);
   db.exec(
-    "ALTER TABLE stays DROP COLUMN family; INSERT INTO stays(site,size,status) VALUES('yamuna',3,'Held');UPDATE reports SET reported=1 WHERE site='yamuna'",
+    "ALTER TABLE stays DROP COLUMN pinLat; ALTER TABLE stays DROP COLUMN pinLon; ALTER TABLE stays DROP COLUMN family; INSERT INTO stays(site,size,status) VALUES('yamuna',3,'Held');UPDATE reports SET reported=1 WHERE site='yamuna'",
   );
   db.close();
   db = openDb(path);
@@ -332,4 +332,150 @@ test("offline map fits the NCT boundary and includes roads in outer Delhi", () =
       "No roads near " + area,
     );
   }
+});
+
+import { insideDelhi, pinAt, rowStart } from "./locations.ts";
+import { walkingEstimate } from "./matching.ts";
+import boundary from "./boundary.json" with { type: "json" };
+
+test("pin validation uses the offline NCT outline including its irregular edges", () => {
+  const { bounds, width, height, outline } = delhi;
+  assert.deepEqual(boundary, { bounds, width, height, outline });
+  for (const p of [...origins, ...catalog]) assert.ok(insideDelhi(p));
+  assert.equal(origins.length, 49);
+  assert.equal(new Set(origins.map((o) => o.name)).size, origins.length);
+  assert.deepEqual(
+    origins.slice(0, 3).map((o) => o.name),
+    ["Delhi Gate", "Karol Bagh", "India Gate"],
+  );
+  assert.equal(pinAt({ lat: 28.48, lon: 76.9 }), null);
+  assert.deepEqual(pinAt({ lat: 28.60087, lon: 77.04313 }), {
+    lat: 28.601,
+    lon: 77.043,
+  });
+});
+
+test("outer neighbourhoods rerank the full network and retain operator boundaries", (t) => {
+  const db = openDb(":memory:");
+  t.after(() => db.close());
+  assert.equal(fixtures.length, 12);
+  for (const [name, site] of Object.entries({
+    Dwarka: "amaltas",
+    Narela: "kesar",
+    Rohini: "chinar",
+    Najafgarh: "banyan",
+    Badarpur: "palash",
+    "Dilshad Garden": "champa",
+  })) {
+    const origin = origins.find((o) => o.name === name)!;
+    const top = rank(fixtures, origin, 4, false, now)[0];
+    assert.equal(top.site, site);
+    assert.ok(top.km < 1);
+    const actor = catalog.find((c) => c.site === site)!.operator;
+    assert.equal(canConfirm(db, actor, site), true);
+    assert.equal(canConfirm(db, 2, site), false);
+  }
+  assert.notEqual(
+    rank(
+      fixtures,
+      origins.find((o) => o.name === "Badarpur")!,
+      4,
+      true,
+      now,
+    )[0].site,
+    "palash",
+  );
+});
+
+test("walking estimates account for detours and round time up", () => {
+  assert.deepEqual(walkingEstimate(0), { km: 0, minutes: 0 });
+  assert.deepEqual(walkingEstimate(1), { km: 1.3, minutes: 20 });
+  assert.equal(walkingEstimate(2).minutes, 39);
+});
+
+test("invalid pins and unknown landmark IDs never create stays or receipts", (t) => {
+  const db = openDb(":memory:");
+  t.after(() => db.close());
+  for (const origin of [
+    -1,
+    origins.length,
+    1.5,
+    "0",
+    null,
+    {},
+    [],
+    { lat: NaN, lon: 77.1 },
+    { lat: "28.6", lon: 77.1 },
+    { lat: 28.48, lon: 76.9 },
+    { lat: 29, lon: 77.2 },
+  ]) {
+    assert.throws(
+      () =>
+        change(
+          db,
+          1,
+          { action: "request", site: "yamuna", size: 2, origin },
+          "wrong_pin",
+        ),
+      /Invalid origin/,
+    );
+  }
+  assert.equal(db.prepare("SELECT * FROM stays").get(), undefined);
+  assert.equal(db.prepare("SELECT * FROM receipts").get(), undefined);
+});
+
+test("a coarse Dwarka pin survives restart, replay and a linked alternative", (t) => {
+  const dir = mkdtempSync(tmpdir() + "/wl-pin-");
+  const path = dir + "/test.sqlite";
+  let db = openDb(path);
+  t.after(() => {
+    db.close();
+    rmSync(dir, { recursive: true });
+  });
+  const input = {
+    action: "request",
+    site: "amaltas",
+    size: 4,
+    family: true,
+    origin: { lat: 28.60087, lon: 77.04313 },
+  };
+  const { id } = change(db, 1, input, "dwarka_pin");
+  change(db, 10, { action: "decline", id });
+  db.close();
+  db = openDb(path);
+  const pin = { lat: 28.601, lon: 77.043 };
+  assert.ok(change(db, 1, { ...input, origin: pin }, "dwarka_pin").replayed);
+  assert.throws(
+    () => change(db, 1, { ...input, origin: 0 }, "dwarka_pin"),
+    /different details/,
+  );
+  assert.ok(
+    !String(db.prepare("SELECT payload FROM receipts").get()!.payload).includes(
+      "28.60087",
+    ),
+  );
+  assert.throws(
+    () => change(db, 1, { action: "reassign", id, site: "yamuna" }),
+    /recommendation changed/,
+  );
+  const next = change(db, 1, { action: "reassign", id, site: "banyan" });
+  const rows = db.prepare("SELECT * FROM stays ORDER BY id").all();
+  assert.equal(rows.length, 2);
+  for (const row of rows) {
+    assert.equal(row.pinLat, pin.lat);
+    assert.equal(row.pinLon, pin.lon);
+    assert.equal(
+      rowStart({
+        origin: Number(row.origin),
+        pinLat: Number(row.pinLat),
+        pinLon: Number(row.pinLon),
+      }).name,
+      "Pin near Dwarka",
+    );
+  }
+  assert.equal(rows[1].replaces, id);
+  assert.equal(
+    change(db, 13, { action: "approve", id: next.id }).event,
+    "Held",
+  );
 });

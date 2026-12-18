@@ -1,3 +1,4 @@
+import { labels, pinAt } from "./locations.ts";
 import { useRef, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import L from "leaflet";
@@ -17,61 +18,9 @@ import "./city.css";
 type Match = ReturnType<typeof rank>[number];
 const coords = (p: Point): L.LatLngTuple => [p.lat, p.lon];
 const bounds = L.latLngBounds(city.bounds as L.LatLngTuple[]);
-const shelterBounds = L.latLngBounds(catalog.map(coords));
+const central = catalog.slice(0, 6);
+const shelterBounds = L.latLngBounds(central.map(coords));
 const clusterBelow = 11.75;
-// Order determines which place names survive at overview scale.
-const labels: [string, number, number][] = [
-  ["Narela", 28.8426, 77.0918],
-  ["Najafgarh", 28.6123, 76.9824],
-  ["Mehrauli", 28.5218, 77.1783],
-  ["Rohini", 28.7162, 77.1171],
-  ["Dwarka", 28.6007, 77.0429],
-  ["Shahdara", 28.6773, 77.2903],
-  ["Bawana", 28.7997, 77.0329],
-  ["Badarpur", 28.4942, 77.3069],
-  ["Asola", 28.4531, 77.1848],
-  ["Mundka", 28.6804, 77.0304],
-  ["Alipur", 28.7973, 77.1387],
-  ["Chhawla", 28.5623, 77.0037],
-  ["Mundhela Kalan", 28.6118, 76.8953],
-  ["Tikri Kalan", 28.683, 76.9695],
-  ["Kapashera", 28.5273, 77.0823],
-  ["Khera Kalan", 28.7748, 77.1163],
-  ["Saket", 28.5244, 77.2137],
-  ["Dilshad Garden", 28.6807, 77.3221],
-  ["Ghazipur", 28.6303, 77.3203],
-  ["Auchandi", 28.8203, 76.9956],
-  ["Jharoda Kalan", 28.6533, 76.9526],
-  ["Karol Bagh", 28.652, 77.193],
-  ["Old Delhi", 28.659, 77.23],
-  ["Connaught Place", 28.631, 77.2167],
-  ["New Delhi", 28.616, 77.212],
-  ["Civil Lines", 28.683, 77.229],
-  ["Rajinder Nagar", 28.636, 77.179],
-  ["Paharganj", 28.644, 77.211],
-  ["India Gate", 28.612, 77.235],
-  ["Lodhi Garden", 28.594, 77.221],
-  ["Patel Nagar", 28.65, 77.158],
-  ["Yamuna", 28.631, 77.262],
-  ["Mayur Vihar", 28.605, 77.296],
-  ["Anand Vihar", 28.652, 77.31],
-  ["Lajpat Nagar", 28.568, 77.24],
-  ["Punjabi Bagh", 28.667, 77.126],
-  ["Delhi Cantt", 28.594, 77.145],
-  ["Vasant Vihar", 28.56, 77.16],
-  ["Ashok Vihar", 28.69, 77.18],
-  ["Kirti Nagar", 28.64, 77.13],
-  ["Kalkaji", 28.55, 77.258],
-  ["Hauz Khas", 28.55, 77.205],
-  ["Janakpuri", 28.62, 77.102],
-  ["Model Town", 28.707, 77.192],
-  ["Chanakyapuri", 28.596, 77.186],
-  ["Daryaganj", 28.648, 77.24],
-  ["Shastri Nagar", 28.67, 77.184],
-  ["Kashmere Gate", 28.668, 77.228],
-  ["Nizamuddin", 28.592, 77.25],
-];
-
 // SVG path data is generated from an attributed local extract. No tile provider.
 function baseLayer(map: L.Map) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -123,11 +72,12 @@ function baseLayer(map: L.Map) {
     if (level < clusterBelow) {
       const c = map.project(shelterBounds.getCenter());
       occupied.push(L.bounds(c.subtract([22, 22]), c.add([22, 22])));
-    } else {
-      for (const site of catalog) {
-        const c = map.project(coords(site));
-        occupied.push(L.bounds(c.subtract([20, 41]), c.add([20, 4])));
-      }
+    }
+    for (const site of level < clusterBelow
+      ? catalog.slice(central.length)
+      : catalog) {
+      const c = map.project(coords(site));
+      occupied.push(L.bounds(c.subtract([20, 41]), c.add([20, 4])));
     }
     for (const [i, marker] of names.entries()) {
       const c = map.project(marker.getLatLng());
@@ -141,21 +91,29 @@ function baseLayer(map: L.Map) {
   placeNames();
   map.on("zoomend", placeNames);
 }
-function frame(map: L.Map, origin: Point) {
-  const all = L.latLngBounds([...catalog.map(coords), coords(origin)]);
+function frame(map: L.Map, origin: Point, focus: Point) {
+  const local =
+    shelterBounds.pad(0.2).contains(coords(origin)) &&
+    shelterBounds.contains(coords(focus));
+  const all = L.latLngBounds(
+    local
+      ? [...central.map(coords), coords(origin)]
+      : [coords(origin), coords(focus)],
+  );
   const small = map.getSize().x < 520;
   const pad = small ? 25 : 64;
   map.fitBounds(all, {
+    maxZoom: 14,
     paddingTopLeft: [pad, small ? 96 : 92],
     paddingBottomRight: [small ? 38 : 85, small ? 74 : 42],
     animate: false,
   });
 }
-function resize(map: L.Map, origin: Point) {
+function resize(map: L.Map, origin: Point, focus: Point) {
   const overview = map.getZoom() === map.getMinZoom();
   // Keep the current neighbourhood when expanding a manually panned map.
   const exploring =
-    map.getZoom() != null && !map.getBounds().intersects(shelterBounds);
+    map.getZoom() != null && !map.getBounds().contains(coords(origin));
   map.invalidateSize({ animate: false });
   // The old desktop minimum would otherwise clamp the fit calculation on phones.
   map.setMinZoom(0);
@@ -163,7 +121,7 @@ function resize(map: L.Map, origin: Point) {
   const inset = window.matchMedia("(max-width: 850px)").matches ? 134 : 64;
   map.setMinZoom(map.getBoundsZoom(bounds, false, L.point(32, inset)));
   if (overview) showDelhi(map);
-  else if (!exploring) frame(map, origin);
+  else if (!exploring) frame(map, origin, focus);
 }
 function showDelhi(map: L.Map) {
   map.setView(bounds.getCenter(), map.getMinZoom(), { animate: false });
@@ -171,13 +129,17 @@ function showDelhi(map: L.Map) {
 
 export function CityMap({
   matches,
+  relocate,
   origin,
   focus,
   pick,
   selection,
+  manual,
 }: {
   selection: number;
+  manual: boolean;
   matches: Match[];
+  relocate: (pin: Point) => void;
   origin: Point & { name: string };
   focus: Match;
   pick: (s: string) => void;
@@ -196,8 +158,9 @@ export function CityMap({
   const [overview, setOverview] = useState(false);
   const [expanded, expand] = useState(false);
   const [level, zoom] = useState(13);
-  const current = useRef(origin);
-  current.current = origin;
+  const [notice, warn] = useState("");
+  const current = useRef({ origin, focus, relocate });
+  current.current = { origin, focus, relocate };
   useLayoutEffect(() => {
     const map = L.map(host.current!, {
       zoomControl: false,
@@ -217,7 +180,7 @@ export function CityMap({
       zoom(map.getZoom());
       setOverview(map.getZoom() === map.getMinZoom());
     });
-    resize(map, current.current);
+    resize(map, current.current.origin, current.current.focus);
     baseLayer(map);
     L.control
       .scale({ imperial: false, maxWidth: 84, position: "bottomleft" })
@@ -247,11 +210,56 @@ export function CityMap({
       keyboard: false,
       bubblingMouseEvents: false,
     }).addTo(map);
-    const start = L.marker(coords(current.current), {
+    const start = L.marker(coords(current.current.origin), {
       keyboard: false,
-      interactive: false,
-      icon: L.divIcon({ className: "userDot", iconSize: [18, 18] }),
+      draggable: true,
+      autoPan: true,
+      zIndexOffset: 1800,
+      title: "Drag to change starting point",
+      icon: L.divIcon({ className: "userDot", iconSize: [28, 28] }),
     }).addTo(map);
+    let pending: number | undefined;
+    const cancel = () => window.clearTimeout(pending);
+    function drop({ lat, lng }: L.LatLng) {
+      const point = pinAt({ lat, lon: lng });
+      start.setLatLng(coords(point ?? current.current.origin));
+      warn(point ? "" : "Choose a point inside the Delhi boundary.");
+      if (point) current.current.relocate(point);
+    }
+    // Keep double-click zoom and panning independent of choosing a start.
+    function schedule(point: L.LatLng) {
+      cancel();
+      pending = window.setTimeout(() => drop(point), 300);
+    }
+    map.on("click", (event: L.LeafletMouseEvent) => schedule(event.latlng));
+    // Chromium can redirect a nearby background tap to a button and adjust
+    // the click coordinates. Preserve the original touch on the map surface.
+    const surface = map.getContainer();
+    let touch: PointerEvent | undefined;
+    function remember(event: PointerEvent) {
+      touch =
+        event.pointerType === "touch" && event.isPrimary ? event : undefined;
+    }
+    function correctTap(event: MouseEvent) {
+      const down = touch;
+      touch = undefined;
+      if (!down || event.detail === 0 || event.timeStamp - down.timeStamp > 700)
+        return;
+      if (!(
+        event.target instanceof Element &&
+        event.target.closest(".marker,.cluster")
+      ))
+        return;
+      if (document.elementFromPoint(down.clientX, down.clientY) !== surface)
+        return;
+      event.stopPropagation();
+      schedule(map.mouseEventToLatLng(down));
+    }
+    surface.addEventListener("pointerdown", remember, true);
+    surface.addEventListener("click", correctTap, true);
+    map.on("dblclick zoomstart dragstart", cancel);
+    start.on("dragstart", cancel);
+    start.on("dragend", () => drop(start.getLatLng()));
     const line = L.polyline([], {
       dashArray: "5 6",
       weight: 3,
@@ -259,16 +267,22 @@ export function CityMap({
       color: "#2267db",
     }).addTo(map);
     engine.current = { map, start, line, markers };
-    const observer = new ResizeObserver(() => resize(map, current.current));
+    const observer = new ResizeObserver(() =>
+      resize(map, current.current.origin, current.current.focus),
+    );
     observer.observe(host.current!);
     return () => {
+      cancel();
+      surface.removeEventListener("pointerdown", remember, true);
+      surface.removeEventListener("click", correctTap, true);
       observer.disconnect();
       map.remove();
       engine.current = null;
     };
   }, [mounts, cluster]);
   useLayoutEffect(() => {
-    frame(engine.current!.map, origin);
+    warn("");
+    frame(engine.current!.map, origin, current.current.focus);
   }, [origin]);
   useLayoutEffect(() => {
     const { start, line, map, markers } = engine.current!;
@@ -276,15 +290,20 @@ export function CityMap({
     line.setLatLngs([coords(origin), coords(focus)]);
     for (const [site, marker] of markers)
       marker.setZIndexOffset(site === focus.site ? 1200 : 0);
-    if (map.getZoom() < clusterBelow) frame(map, origin);
+    if (map.getZoom() < clusterBelow) {
+      if (manual) map.setView(coords(focus), 13, { animate: false });
+      else if (!map.getBounds().contains(coords(focus)))
+        frame(map, origin, focus);
+      return;
+    }
     const small = map.getSize().x < 520;
     map.panInside(coords(focus), {
       paddingTopLeft: small ? [21, 72] : [80, 77],
       paddingBottomRight: small ? [24, 65] : [90, 35],
       animate: false,
     });
-  }, [origin, focus.site, selection]);
-  const fit = () => frame(engine.current!.map, origin);
+  }, [origin, focus.site, selection, manual]);
+  const fit = () => frame(engine.current!.map, origin, focus);
   return (
     <div
       className={"city" + (expanded ? " expanded" : "")}
@@ -304,57 +323,64 @@ export function CityMap({
         role="region"
         aria-label="Delhi shelter map. Use arrows to pan and plus or minus to zoom."
       />
-      {level < clusterBelow
-        ? createPortal(
+      {notice && (
+        <div className="pinNotice" role="alert">
+          {notice}
+        </div>
+      )}
+      {level < clusterBelow &&
+        createPortal(
+          <button
+            type="button"
+            className="cluster"
+            aria-label={`Zoom to ${central.length} shelters`}
+            onDoubleClick={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              frame(engine.current!.map, central[0], central[1]);
+            }}
+          >
+            {central.length}
+          </button>,
+          cluster,
+        )}
+      {matches
+        .filter((m) => level >= clusterBelow || m.number > central.length)
+        .map((m) =>
+          createPortal(
             <button
               type="button"
-              className="cluster"
-              aria-label={`Zoom to ${matches.length} shelters`}
+              className={"marker" + (m.reasons.length ? " excluded" : "")}
+              aria-pressed={m.site === focus.site}
+              aria-label={"Inspect " + m.site}
+              title={
+                m.site + " · " + (m.reasons.join(" · ") || m.free + " free")
+              }
+              onFocus={(e) => {
+                if (e.currentTarget.matches(":focus-visible"))
+                  engine.current?.map.panInside(coords(m), {
+                    padding: [85, 85],
+                    animate: false,
+                  });
+              }}
               onDoubleClick={(e) => e.stopPropagation()}
               onClick={(e) => {
+                // Leaflet treats fast taps on different pins as a map double-tap.
                 e.stopPropagation();
-                fit();
+                pick(m.site);
               }}
             >
-              {matches.length}
+              <span>{m.number}</span>
+              {m.site === focus.site && (
+                <strong>
+                  {m.site[0].toUpperCase() + m.site.slice(1)} · {m.free} free
+                </strong>
+              )}
             </button>,
-            cluster,
-          )
-        : matches.map((m) =>
-            createPortal(
-              <button
-                type="button"
-                className={"marker" + (m.reasons.length ? " excluded" : "")}
-                aria-pressed={m.site === focus.site}
-                aria-label={"Inspect " + m.site}
-                title={
-                  m.site + " · " + (m.reasons.join(" · ") || m.free + " free")
-                }
-                onFocus={(e) => {
-                  if (e.currentTarget.matches(":focus-visible"))
-                    engine.current?.map.panInside(coords(m), {
-                      padding: [85, 85],
-                      animate: false,
-                    });
-                }}
-                onDoubleClick={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  // Leaflet treats fast taps on different pins as a map double-tap.
-                  e.stopPropagation();
-                  pick(m.site);
-                }}
-              >
-                <span>{m.number}</span>
-                {m.site === focus.site && (
-                  <strong>
-                    {m.site[0].toUpperCase() + m.site.slice(1)} · {m.free} free
-                  </strong>
-                )}
-              </button>,
-              mounts.get(m.site)!,
-              m.site,
-            ),
-          )}
+            mounts.get(m.site)!,
+            m.site,
+          ),
+        )}
       <div className="tools">
         <button
           type="button"
@@ -374,8 +400,8 @@ export function CityMap({
         </button>
         <button
           type="button"
-          title="Show all shelters"
-          aria-label="Show all shelters"
+          title="Fit start and shelter"
+          aria-label="Fit start and shelter"
           onClick={fit}
         >
           <Scan />
@@ -392,14 +418,14 @@ export function CityMap({
       </div>
       <div className="mapLabel">
         <i />
-        {origin.name}
+        <span>{origin.name}</span>
         <button
           type="button"
           className="extent"
           onClick={() => (overview ? fit() : showDelhi(engine.current!.map))}
         >
           <MapIcon size={15} aria-hidden="true" />
-          {overview ? "Shelters" : "All Delhi"}
+          {overview ? "Nearby" : "All Delhi"}
         </button>
       </div>
       <a

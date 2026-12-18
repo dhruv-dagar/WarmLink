@@ -1,4 +1,6 @@
-# Release candidate verification
+# Stage 7A verification
+
+Use the [location walkthrough](walkthrough.md) to check the new search, pins and alternatives. The current suite contains 51 Node tests. The original Stage 7 measurements below are retained as a baseline.
 
 Checked 18 December 2026 on Linux x86-64 with Node 24.21.0, npm 11.19.0, Python 3.12 and Chromium 158.0.8127.0. These are local measurements. The Windows browser and WSL handoff is a separate manual check.
 
@@ -8,7 +10,7 @@ From an existing WarmLink clone, fetch the candidate and check it out in a new d
 
 ```sh
 cd ~/warmlink
-git fetch origin stage/07-release-candidate
+git fetch origin stage/07a-delhi-locations
 review=$(mktemp -d "$HOME/warmlink-review.XXXXXXXX")
 git worktree add --detach "$review" FETCH_HEAD
 cd "$review"
@@ -23,9 +25,9 @@ npm run demo
 
 Open [the local desk](http://127.0.0.1:5173) in Windows. If another server is already using that port, run `PORT=5174 npm run demo` and use port 5174. Stop with Ctrl+C. A fresh demo requires no saved SQLite database, AWS credentials or map key.
 
-Use the [two-family walkthrough](../README.md#try-the-two-family-scenario). Check that both families can request Yamuna, that the queue shows **Held** and **Conflict**, and that the Ridge follow-up needs a new approval. Advance 15 minutes. Yamuna should have five free after two refreshes. Test **All Delhi** and return to the six pins at phone width. Record the revision and any differences.
+Use the [two-family walkthrough](../README.md#try-the-two-family-scenario). Check that both families can request Yamuna, that the queue shows **Held** and **Conflict**, and that the Ridge follow-up needs a new approval. Advance 15 minutes. Yamuna should have five free after two refreshes. Test **All Delhi** and return to the six central pins at phone width. Record the revision and any differences.
 
-## Results
+## Stage 7 baseline results
 
 | Check | Observed |
 | --- | --- |
@@ -55,7 +57,7 @@ python3 -m venv "$venv"
 
 The [browser check](../scripts/browser_smoke.py) launches the production server in temporary mode on a free loopback port, opens five separate browser contexts and stops its server on exit. Set `CHROMIUM_PATH` to a compatible installed Chromium executable to skip the browser download. The recorded run used this override.
 
-It checks Cedar decisions, the citywide map, all six pins, two requests, conflicting approvals, a Ridge follow-up, expiry, checkout, one isolated race, replay and reset. The wider viewport sweep, dropped-response simulation, 100-round UI run and reconnect checks were additional release checks.
+It checks Cedar decisions, the citywide map, neighbourhood search, pin placement, boundary rejection, the six central markers, two requests, conflicting approvals, a Ridge follow-up, expiry, checkout, one isolated race, replay and reset. The wider viewport sweep, dropped-response simulation, 100-round UI run and reconnect checks were additional release checks.
 
 ## Review notes
 

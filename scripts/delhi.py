@@ -102,3 +102,6 @@ for key, paths in sorted(layers.items()):
     data[key] = ''.join(sorted(paths)).replace(' -', '-')
     print(key, len(data[key]))
 Path('delhi.json').write_text(json.dumps(data, indent=2)+'\n')
+# Keep the shared pin validator independent of the road and park layers.
+Path('boundary.json').write_text(json.dumps(
+    {k: data[k] for k in ('bounds', 'width', 'height', 'outline')}, indent=2)+'\n')

@@ -1,8 +1,8 @@
+import { rowStart } from "./locations.ts";
 import { RacePanel } from "./RacePanel.tsx";
 import { Finder } from "./Finder.tsx";
 import {
   alternative,
-  origins,
   needsVerification,
   catalog,
   type Availability,
@@ -119,6 +119,8 @@ type Desk = {
     size: number;
     family: number;
     origin: number;
+    pinLat: number | null;
+    pinLon: number | null;
     status: string;
     expires: number | null;
     replaces: number | null;
@@ -406,7 +408,8 @@ function Workspace({ role }: { role: number }) {
                     {r.family ? " · Family" : ""}
                     {r.updated != null && (
                       <small className="source">
-                        {r.updatedBy} · <Stamp ms={r.updated} />
+                        {rowStart(r).name} · {r.updatedBy} ·{" "}
+                        <Stamp ms={r.updated} />
                       </small>
                     )}
                     {r.replaces !== null && (
@@ -621,7 +624,7 @@ function Recovery({
       {row.status === "Conflict" ? "Insufficient capacity at approval. " : ""}
       {next
         ? "From " +
-          origins[row.origin].name +
+          rowStart(row).name +
           ", try " +
           label +
           " (" +
