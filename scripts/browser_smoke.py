@@ -1,0 +1,121 @@
+"""Optional browser release check. Run after npm run build. See docs/verification.md."""
+import os
+from pathlib import Path
+from subprocess import PIPE, Popen
+from tempfile import TemporaryDirectory
+
+from playwright.sync_api import expect, sync_playwright
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def button(page, name):
+    return page.get_by_role("button", name=name, exact=True)
+
+
+def exercise(browser, url):
+    errors = []
+
+    def session(role, width):
+        page = browser.new_page(viewport={"width": width, "height": 860},
+                                has_touch=width < 500)
+        page.set_default_timeout(15000)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("request", lambda r: errors.append(r.url)
+                if r.url.startswith("http") and not r.url.startswith(url + "/") else None)
+        page.goto(url)
+        page.get_by_label("Demo role").select_option(role)
+        return page
+
+    volunteer = session("1", 375)
+    yamuna = session("2", 1280)
+    coordinator = session("4", 1024)
+    ridge = session("3", 320)
+    check = session("5", 800)
+    expect(check.get_by_text("All checks passed", exact=False)).to_be_visible()
+    expect(check.locator("em.Allow")).to_have_count(1)
+    expect(check.locator("em.Deny")).to_have_count(3)
+    expect(yamuna.get_by_text("Allow", exact=True)).to_be_visible()
+    expect(yamuna.get_by_text("Deny", exact=True)).to_be_visible()
+    print("Cedar diagnostic and operator comparison passed")
+
+    button(volunteer, "All Delhi").tap()
+    button(volunteer, "Zoom to 6 shelters").tap()
+    expect(volunteer.locator(".marker")).to_have_count(6)
+    for site in ("ridge", "neem", "lotus", "peepal", "gulmohar", "yamuna"):
+        button(volunteer, "Inspect " + site).tap()
+        expect(volunteer.locator(".detail h2")).to_contain_text(site, ignore_case=True)
+    volunteer.get_by_label("Family accommodation").check()
+    for count in (1, 2):
+        volunteer.get_by_text("Request stay at Yamuna").click()
+        expect(button(yamuna, "Approve")).to_have_count(count)
+    button(yamuna, "Approve").first.press("Enter")
+    expect(button(yamuna, "Approve")).to_have_count(1)
+    button(yamuna, "Approve").click()
+    expect(button(yamuna, "Verify 1 free")).to_be_visible()
+    for page in (volunteer, coordinator):
+        for state in ("Held", "Conflict"):
+            expect(page.locator(f'#requests em[data-status="{state}"]')).to_have_count(1)
+    print("Six pins, two families, one hold, one conflict and one free place passed")
+
+    button(volunteer, "Request Ridge for 4").click()
+    expect(button(ridge, "Verify 8 free")).to_be_visible()
+    button(ridge, "Approve").click()
+    button(ridge, "Check in").click()
+    expect(ridge.get_by_text("Checked in", exact=True)).to_be_visible()
+    button(coordinator, "+15 min").click()
+    expect(button(yamuna, "Verify 5 free")).to_be_visible()
+    expect(volunteer.get_by_text("Expired", exact=True)).to_be_visible()
+    ridge.reload()
+    expect(button(ridge, "Verify 4 free")).to_be_visible()
+    button(ridge, "Check out").click()
+    expect(button(ridge, "Verify 8 free")).to_be_visible()
+    print("Separate approval, expiry, reload, check-in and checkout passed")
+
+    button(coordinator, "Run race").click()
+    expect(coordinator.get_by_text("1 / 1 round passed")).to_be_visible()
+    button(coordinator, "Replay winning approval").click()
+    expect(coordinator.get_by_text("Original receipt reused", exact=False)).to_be_visible()
+    expect(coordinator.locator('#requests em[data-status="Checked out"]')).to_have_count(1)
+    coordinator.once("dialog", lambda dialog: dialog.accept())
+    button(coordinator, "Reset demo").click()
+    expect(volunteer.get_by_text("No requests yet.")).to_be_visible()
+    if errors:
+        raise RuntimeError(errors)
+    print("Isolated replay, reset and local-only page requests passed")
+
+
+def main():
+    if not (ROOT / "dist/index.html").is_file():
+        raise SystemExit("Build first with npm run build")
+    expect.set_options(timeout=15000)
+    with TemporaryDirectory() as tmp, Popen(
+        ["node", "server.ts", "--temporary"], cwd=ROOT, text=True,
+        env={**os.environ, "TMPDIR": tmp, "PORT": "0"}, stdout=PIPE,
+    ) as server:
+        try:
+            # Never run the reset check against a user-managed server.
+            prefix = "WarmLink at http://127.0.0.1:"
+            line = next((line for line in server.stdout if line.startswith(prefix)), "")
+            if not line:
+                raise RuntimeError("Temporary WarmLink server failed to start")
+            port = int(line.removeprefix(prefix))
+            if port <= 0:
+                raise RuntimeError("Expected a dynamically assigned port")
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(
+                    executable_path=os.environ.get("CHROMIUM_PATH")
+                )
+                print("Chromium", browser.version)
+                try:
+                    exercise(browser, f"http://127.0.0.1:{port}")
+                finally:
+                    browser.close()
+        finally:
+            if server.poll() is None:
+                server.terminate()
+
+
+if __name__ == "__main__":
+    main()
