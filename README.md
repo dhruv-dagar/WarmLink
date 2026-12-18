@@ -1,91 +1,76 @@
-# WarmLink · Stage 6 · Dilli
+# WarmLink · Delhi winter shelter network
 
-Find a Delhi shelter that can take an entire group and has a recent availability report. This Winter Hacks 2026 prototype uses fictional sites, requests and operator identities. No real beds are reserved. Keep it on localhost. The demo role selector is not authentication.
+Two families of four ask for the last five places at Yamuna. The operator approves both requests. **One family gets a temporary hold, one sees an alternative, and one place stays free.** WarmLink lets a volunteer, shelter operator and coordinator see the same decision from their own desks.
 
-## Start in Ubuntu on WSL
+**Winter Hacks 2026 · Single-host simulation.** All shelters, reports and identities are fictional. No real beds are reserved. Use synthetic examples only.
 
-Use Node 24.21.0 and npm 11.19.0. Run from the repository root.
+[Walkthrough](docs/walkthrough.md) · [Test evidence](docs/verification.md) · [Cedar policy](confirm.cedar) · [Map credits](#map-data-and-attribution)
+
+## Run on Windows with WSL
+
+Use Ubuntu in WSL with Git, Node **24.21.0** and npm **11.19.0**. Check with `node --version` and `npm --version`. The project uses Node's built-in SQLite and TypeScript support. No Docker, AWS account, API keys or cloud services are required. Internet access is needed for the initial clone and dependency install.
+
+From the root of a fresh checkout in the WSL Linux filesystem, run
 
 ```sh
 npm ci --no-audit --no-fund
 npm run check
-npm start
+npm run demo
 ```
 
-Open http://127.0.0.1:5173 in Windows. Stop with Ctrl+C. If busy, use PORT=5174 npm start and change the browser port. Use npm run dev to rebuild and serve after edits. npm run check type-checks, builds with Vite and runs the Node tests using isolated databases.
+Open [127.0.0.1:5173](http://127.0.0.1:5173) in Windows. Keep the terminal open. If the port is busy, use `PORT=5174 npm run demo` and open [port 5174](http://127.0.0.1:5174). Stop with Ctrl+C.
 
-Upgrading preserves existing requests. Each pre-upgrade hold gets a single 15-minute grace period on the first start with timed holds. Checked-in groups stay checked in. The coordinator's Reset demo button **deletes** simulated stays and history and restores the original clock and six demo reports. It clears outstanding verification requests. Use it only if you want a fresh scenario.
+| Command | What it does |
+| --- | --- |
+| `npm run check` | Type-checks, builds the UI and runs the Node tests in isolated databases |
+| `npm run demo` | Serves the built app with an empty in-memory queue and seeded reports. Stopping discards the desk |
+| `npm start` | Serves the built app with a persistent local `demo.sqlite` |
+| `npm run dev` | Rebuilds and starts the persistent app after edits |
+| `npm run benchmark` | Races two independent SQLite connections 100 times and checks the last winning receipt |
 
-## Dilli walkthrough
+**Reset demo** in Coordinator deletes simulated stays and activity on the current desk, resets its clock and reseeds reports. This affects every connected tab. Retry receipts survive a reset. Use `npm run demo` to try the walkthrough without opening any saved database.
 
-Run `npm run demo` after building to use a fresh in-memory desk. Each browser tab has its own role. Try the following in three tabs or switch roles within one tab.
+## Try the two-family scenario
 
-1. **Volunteer** — Choose Delhi Gate, group size four and family accommodation. Request Yamuna twice to represent two families. The map and list use the same eligibility rules. A blue dot marks the starting point, an amber pin marks the selection, and the detail panel explains eligibility.
-2. **Yamuna operator** — Check the Cedar panel. It evaluates the current role for Yamuna and a comparison shelter using the server's local policy. Approve each request. Expect one hold, one conflict and one free place. The queue shows who made the latest decision and when. A Cedar allow decision still requires enough free places and a current report.
-3. **Coordinator** — Review the network and the two requests. The verified total excludes outdated and missing reports. Use the shortcuts to inspect activity or try the isolated simulator. Times are in IST and use the simulation clock.
-4. **Volunteer** — Select the suggested Ridge follow-up for the conflicting family. The Ridge operator must approve the new request. A pending follow-up holds no places.
+1. In **Volunteer**, keep Delhi Gate and group size 4. Select **Family accommodation**. Lotus has only two places and Peepal needs verification. Request Yamuna twice, once per family. Both requests are pending. All five places are still free.
+2. Open another tab as **Yamuna operator**. Cedar allows Yamuna and denies Ridge. Approve both requests. Check for one **Held**, one **Conflict** and **1 of 5** free.
+3. Back in **Volunteer**, choose **Request Ridge for 4** on the conflict. Ridge has eight places free until its own operator approves the new request.
+4. In **Coordinator**, advance the clock by **+15 min**. The Yamuna hold expires. Five places are free again. Reload twice to check that the count stays at five.
+5. Choose **Test 100 rounds** and then **Replay winning approval**. The race uses its own temporary database. The ordinary queue stays intact.
 
-Try the same flow at phone width. The operator sees the assigned shelter's report and queue. The coordinator sees reports across the network. The standalone Cedar check uses a fixed Yamuna example. The design uses an original Delhi skyline and a map-first layout informed by [Esri Nearby](https://doc.arcgis.com/en/instant-apps/latest/create-apps/nearby.htm).
+The two clicks in the desk show the workflow. The simulator releases two workers together to test concurrent decisions. [More scenarios](docs/walkthrough.md) cover arrival, checkout, verification, map controls and interrupted requests.
 
-### Map checks
+## Architecture
 
-1. Choose **All Delhi** to see the Delhi NCT outline. The numbered circle groups the six central shelters. Zoom into Narela in the north, Najafgarh in the west, Asola in the south or Shahdara in the east. Tap the circle or use **Show all shelters** to return. Drag or swipe to pan. Zoom using the wheel, pinch or the plus and minus buttons. Focus the map and use the arrow keys. Wait for a desk poll and confirm your view stays put.
-2. Select a numbered pin and check the corresponding list entry. Select a distant list entry at high zoom and check that the map brings the pin into view. Use **Show all shelters** to fit the six pins again. Try **Expand map** and **Shrink map**.
-3. Resize to phone width and check that all six pins fit after selecting **Show all shelters**. Map movement changes the view only. Distances and matches still start at the chosen landmark.
+```mermaid
+flowchart TB
+  subgraph UI["Browser tabs · React"]
+    V["Volunteer · Leaflet map and ranked list"]
+    O["Operator · shelter queue"]
+    C["Coordinator · capacity and activity"]
+  end
+  V & O & C -->|commands and polling| API["Local Node API · /api/desk"]
+  API --> Tx["Desk transaction · storage.ts"]
+  Tx -->|check operator and shelter| Policy["Local Cedar WASM · confirm.cedar"]
+  Tx -->|recheck eligibility| Rules["Matching and report age · matching.ts"]
+  Tx -->|atomic decision| DB[("SQLite · stays, reports, history and receipts")]
+  Clock["Server clock · expiry sweep"] --> DB
+  C -->|/api/race| Workers["Two worker threads · same decision code"]
+  Workers --> Sim[("Separate temporary SQLite file")]
+```
 
-The offline map covers the full National Capital Territory of Delhi. Hatching marks land outside the NCT. The six fictional shelters and the three starting landmarks remain in central Delhi. It omits minor features and uses approximate neighbourhood labels. It cannot provide directions or real shelter information.
+**Who can approve?** [The Cedar policy](confirm.cedar) matches an operator to the requested shelter. The server builds the principal from the selected demo actor. [Storage](storage.ts) enforces permissions during a write. The panel is an explanation of that decision. Volunteer and coordinator actions have their own checks in the server code.
 
-## Try expiry and recovery
+**Can the whole group fit?** [Matching](matching.ts) ranks suitable sites by straight-line distance, breaking ties by site name. Fresh reports must be less than 60 minutes old. [SQLite](storage.ts) serializes writers with `BEGIN IMMEDIATE`. Free capacity equals total places minus the sizes of held and checked-in groups. A pending request reserves nothing.
 
-For a repeatable test, stop the server after building and use `npm run demo` in place of `npm start`. This starts a fresh in-memory desk without opening your saved database. Changes are lost when the process exits. Use `npm start` for the persistent desk and restart tests.
+**What if a volunteer retries or the family arrives late?** The decision, history entry and retry receipt commit together. The same actor and operation key return the original outcome. A [server-side clock](clock.ts) expires holds after 15 minutes on startup, on reads, before decisions and periodically. Check-in before expiry keeps the places occupied until checkout.
 
-1. Start with five free places at Yamuna and eight at Ridge. If reports are outdated, use each shelter’s operator role to verify its current count. A volunteer can select an otherwise suitable shelter and click **Ask operator to verify**. That flags the site for its operator and leaves it ineligible until verified.
-2. As Volunteer, choose Delhi Gate, four people and family accommodation. Request Yamuna. As Yamuna operator, approve. The 15-minute countdown starts at approval and one place remains free.
-3. As Coordinator, click **+15 min**. The hold expires. Check that Yamuna still has five free places after two reloads and that activity shows one system expiry.
-4. As Volunteer, open Stay requests. With the original reports, choose **Request Ridge for 4**. The original stays expired and the linked request is pending. Ridge still has eight free until its operator approves.
-5. As Ridge operator, approve and check in. Advance another 15 minutes. Ridge still has four places free. **Check out** restores all eight.
-6. Try cancelling a pending or held request as the volunteer or assigned operator. A pending request never held places. Cancelling a hold releases its places once.
+## Limits of this prototype
 
-The coordinator clock moves forward for every desk tab and persists across restarts. It also ages reports. A warning appears during the final ten minutes of a report. Advancing 60 minutes makes every current report stale. The allocation simulator has its own database and clock. Resetting is optional.
-
-The server checks deadlines on startup, periodically, on desk reads and under the write lock before each decision. Check-in must occur strictly before the deadline. The displayed countdown estimates time between server updates. If the connection drops, the desk warns that counts may be stale and pauses changes until polling succeeds. An interrupted submission can be retried with its original key.
-
-Expired, declined and conflicting requests offer the closest eligible alternative for the original starting point, size and family needs. The volunteer chooses whether to send a follow-up. The server checks the recommendation again before creating one linked request. If it has changed, review the new suggestion. All volunteers share one simulated identity.
-
-## Test two approvals at once
-
-1. Open **Coordinator → Run race**. Two four-person family requests compete for five places at Yamuna. One hold leaves one free place. The other family sees a conflict and a suggestion for Ridge. Family A or B can win.
-2. Open **Decision history**, then **Replay winning approval**. The original receipt should return with one place still free and no extra history entry.
-3. Choose **Test 100 rounds** or run `npm run benchmark` in a terminal. Expect 100 holds, 100 conflicts, zero overbookings and 100 valid rounds. The screen shows aggregate metrics and the last pair's details. The command prints a JSON summary and checks the retry.
-4. The coordinator simulator uses a temporary SQLite file. It never resets your desk. The latest simulator run stays available for replay for ten minutes or until a new run replaces it.
-
-[Recorded local sample](docs/stage-4-benchmark.json) on Linux with Node 24.21.0, using the command above. Timing varies by host.
-
-Each round releases two Node worker threads at a shared start gate. Each worker has its own connection to the same temporary database and uses the same transaction function as the desk. The requests are pending before release. The measured interval covers both approvals through receipt of both replies, excluding setup, network and UI time. The local HTTP server handles database writes synchronously on one connection. This test measures single-host SQLite contention.
-
-### Try a conflict in the ordinary queue
-
-When Yamuna has five free places and a fresh report, submit two separate requests for four from Delhi Gate with family accommodation selected. As Yamuna operator, approve both. The second approval produces a recorded conflict. The volunteer sees the closest other verified option for the original group. The alternative still needs a separate request and operator approval. Pre-upgrade requests default to Delhi Gate because older versions did not store the starting point.
-
-## Try a changing recommendation
-
-1. In a fresh demo, choose Volunteer, Delhi Gate and a group of four. Select a numbered marker to inspect a shelter. Lotus has two places and Peepal has an outdated report. Yamuna is the closest eligible option.
-2. In a second tab, choose Peepal operator and verify the displayed count. The volunteer list updates automatically. Peepal is now closest. If a different pin is selected, click Peepal in the list.
-3. Request a stay at Peepal. Approve as its operator. Six of ten places remain, including after check-in. Inspect the Coordinator activity log.
-4. Choose India Gate for four people. Toggle family accommodation to exclude the adults-only Gulmohar shelter. Try 13 people to see the no-match state.
-
-## How it works
-
-- The same matching module powers the React view and server-side validation. Map pins use preset coordinates on a simplified local Delhi street map. Distances use the Haversine formula. The dashed line shows straight-line distance, not a travel route.
-- Exclude insufficient capacity, incompatible family requirements and missing, future or expired reports. The 60-minute threshold is a demo assumption. Reports persist across restarts. A shelter operator can reconfirm the displayed free count. Eligible sites sort by unrounded distance, then stable site name.
-- The Node API checks eligibility again inside the SQLite write transaction at approval. A pending request consumes no capacity. A hold or check-in counts once. Only a hold expires automatically. Simulated identity comes from a per-tab role header. The local AWS Cedar engine evaluates operator permissions against the shelter. Choose Cedar check to run the four-role diagnostic.
-- No AWS credentials, paid APIs or external map tiles are needed. The first npm install needs internet. The SQLite database is excluded from Git.
-
-## Consistency and retries
-
-- `BEGIN IMMEDIATE` acquires the SQLite write lock before the capacity check. The hold, activity entry and retry receipt commit together. Free places derive from held and checked-in stays. An injected database failure in the test suite verifies rollback.
-- Each desk POST requires an `Idempotency-Key` of 8–128 ASCII letters, digits, hyphens or underscores. The key is scoped to the demo actor. A repeated operation returns the original receipt and the current queue. A different payload with the same key is refused. A capacity conflict returns HTTP 409 with a saved decision.
-- Use **Retry safely** after an interrupted response in the same tab. A separate click on Request stay starts a new request. Receipts persist after restarts and demo resets to prevent delayed replays. A fresh database clears all receipts. Demo actors share the same local queue.
+- Keep the app on localhost. Anyone with access can change the demo role. All volunteers share one fictional identity. The role selector provides no authentication.
+- The local map covers Delhi NCT. The six fictional shelters and three starting landmarks are central. Map movement changes the view only. Distances are straight-line estimates. There is no route planning, live government feed or real placement service.
+- The map assets are bundled. Desk actions still need the local server. Polling can briefly show older state, so the server checks availability again.
+- The freshness and hold windows are demo assumptions. The simulator measures a single host with two SQLite connections. Its timings do not predict production traffic or network latency.
 
 ## Map data and attribution
 
@@ -93,8 +78,9 @@ Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright
 
 The source is the [OpenStreetMap France Delhi NCT extract](https://download.openstreetmap.fr/extracts/asia/india/national_capital_territory_of_delhi-latest.osm.pbf) with a replication timestamp of 2026-12-17 00:26 UTC. The optional generator reads the IN-DL administrative boundary, clips features to it and projects simplified SVG paths. To refresh it, use a separate Python environment with osmium 4.4.0 and shapely 2.2.0, save the linked file as nct.osm.pbf and run `python scripts/delhi.py /path/to/nct.osm.pbf` from the repository root. Normal installs use the included data.
 
-## Credits
+## Dependencies and AI disclosure
 
-[Leaflet](https://leafletjs.com/) provides map interaction. Lucide supplies interface icons. Manrope and Fraunces are bundled via Fontsource. See [third-party notices](docs/map-notices.txt).
-
-OpenAI Codex assisted with implementation, tests and documentation. Dependencies and licenses are listed in package-lock.json. [Cedar](https://github.com/cedar-policy/cedar) uses Apache-2.0.
+- [Cedar](https://github.com/cedar-policy/cedar) runs locally via `@cedar-policy/cedar-wasm` 4.16.0 under Apache-2.0. No hosted authorization service is called.
+- Node supplies HTTP, SQLite and worker threads. React and React DOM render the UI. Vite and TypeScript build and check it. See the [React notice](docs/react-notice.txt) and [locked packages](package-lock.json).
+- Leaflet provides map interaction. Lucide supplies icons. Fontsource bundles Manrope and Fraunces. See the [map, icon and font notices](docs/map-notices.txt). The [optional map generator](scripts/delhi.py) uses pyosmium and Shapely. [Esri Nearby](https://doc.arcgis.com/en/instant-apps/latest/create-apps/nearby.htm) informed the map and list layout.
+- OpenAI ChatGPT and Codex were used for project planning, interface design, writing and revising code, test automation, debugging and documentation. The running application uses deterministic rules and local authorization. It makes no AI inference calls.

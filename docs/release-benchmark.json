@@ -1,0 +1,18 @@
+{
+  "rounds": 100,
+  "passed": 100,
+  "overbooked": 0,
+  "holds": 100,
+  "conflicts": 100,
+  "medianMs": 2.7606084999999894,
+  "p95Ms": 5.150293000000033,
+  "retry": {
+    "receipt": {
+      "id": 199,
+      "event": "Held",
+      "replayed": true
+    },
+    "remaining": 1,
+    "unchanged": true
+  }
+}
