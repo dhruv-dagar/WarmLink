@@ -1,0 +1,496 @@
+.commandNav,
+.commandNav button,
+.commandNav div,
+.commandHeading,
+.command h2,
+.readings span,
+.heatKey,
+.heatKey span,
+.chartKeys,
+.chartKeys span,
+.intervals {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.commandNav {
+  background: var(--ink);
+  padding: 7px;
+  border-radius: 5px;
+  gap: 5px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.commandNav button {
+  padding: 11px 17px;
+  background: transparent;
+  color: var(--paper);
+  font-size: 14px;
+  font-weight: 750;
+  border-radius: 4px;
+}
+.commandNav button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--inkAccent);
+}
+.commandNav div {
+  margin-left: auto;
+  gap: 24px;
+  padding-right: 14px;
+}
+.commandNav a {
+  color: var(--paper);
+  font-weight: 650;
+  font-size: 13px;
+  text-decoration: none;
+}
+.commandNav a:hover {
+  text-decoration: underline;
+}
+.coordinator .timeControls {
+  padding: 10px 17px;
+  margin-bottom: 14px;
+  font-size: 14px;
+}
+.coordinator .timeControls small {
+  display: inline;
+  margin-left: 12px;
+  color: var(--subtle);
+}
+.coordinator .timeControls button {
+  font-size: 13px;
+  padding: 9px 13px;
+}
+.coordinator #simulator {
+  max-width: 900px;
+  margin: 20px auto;
+}
+.coordinator :is(.request, .networkRow):target {
+  background: #ffebc8;
+  box-shadow: inset 4px 0 var(--pin);
+}
+.command section {
+  margin-bottom: 16px;
+}
+.command h2 {
+  margin: 0;
+  letter-spacing: -0.03em;
+  font:
+    570 23px/1.2 Fraunces,
+    serif;
+}
+.command h2 svg {
+  color: var(--red);
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.readings {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  background: var(--rule);
+  gap: 1px;
+}
+.readings > div {
+  padding: 17px clamp(10px, 1.4vw, 21px);
+  background: var(--paper);
+}
+.readings span {
+  font-size: 14px;
+  gap: 6px;
+  font-weight: 750;
+}
+.readings svg {
+  color: var(--red);
+}
+.readings strong {
+  display: block;
+  font:
+    600 36px/1.1 Fraunces,
+    serif;
+  margin: 8px 0 3px;
+}
+.command small {
+  font-size: 12px;
+  color: var(--subtle);
+}
+.readings > div:first-child {
+  background: var(--ink);
+  color: var(--paper);
+}
+.readings > div:first-child :is(svg, strong) {
+  color: var(--accent);
+}
+.readings > div:first-child small {
+  color: #ffdfc7;
+}
+.commandPanels {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(335px, 1fr);
+  gap: 18px;
+}
+.commandHeading {
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--rule);
+  flex-wrap: wrap;
+}
+.commandHeading > strong {
+  color: var(--red);
+  font-size: 16px;
+}
+.heatGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin: 16px 18px;
+}
+[data-heat="open"] {
+  --tile: #286454;
+  --tileInk: #fffaf1;
+}
+[data-heat="limited"] {
+  --tile: #ffd17a;
+  --tileInk: #522812;
+}
+[data-heat="full"] {
+  --tile: #a53530;
+  --tileInk: white;
+}
+[data-heat="closed"] {
+  --tile: #574c51;
+  --tileInk: white;
+}
+[data-heat="unverified"] {
+  --tile: repeating-linear-gradient(135deg, #f1e8d9 0 5px, #eae0d0 5px 7px);
+  --tileInk: #624632;
+}
+.heatGrid a {
+  text-decoration: none;
+  display: grid;
+  gap: 4px;
+  padding: 11px 13px;
+  font-size: 14px;
+  background: var(--tile);
+  color: var(--tileInk);
+  border-radius: 4px;
+}
+.heatGrid a:hover,
+.heatGrid a:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.heatGrid span {
+  font-size: 12px;
+  font-weight: 600;
+}
+.heatKey {
+  padding: 0 18px 16px;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12px;
+}
+.heatKey span,
+.chartKeys span {
+  gap: 6px;
+}
+.heatKey span::before,
+.chartKeys i {
+  content: "";
+  display: block;
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  background: var(--tile);
+  box-shadow: inset 0 0 0 1px #53243720;
+}
+.alertList {
+  max-height: 283px;
+  overflow: auto;
+}
+.alertList > a {
+  display: grid;
+  grid-template-columns: 62px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  text-decoration: none;
+  color: var(--ink);
+  border-bottom: 1px solid var(--rule);
+  padding: 15px 18px;
+  font-size: 14px;
+}
+.alertList > a:hover,
+.alertList > a:focus-visible {
+  background: var(--bg);
+}
+.alertList b {
+  display: block;
+  text-transform: capitalize;
+}
+.alertList small {
+  display: block;
+  margin-top: 4px;
+}
+.alertList > p {
+  margin: 20px;
+  font-size: 14px;
+}
+.alertList [data-level] {
+  font-size: 11px;
+  background: var(--bg);
+  font-weight: 800;
+  text-align: center;
+  padding: 5px 0;
+  border-radius: 4px;
+}
+.alertList [data-level="Urgent"] {
+  color: white;
+  background: var(--red);
+}
+.alertList [data-level="Review"] {
+  color: var(--ink);
+  background: #ffe1a2;
+}
+.trends {
+  display: grid;
+  grid-template-columns: minmax(285px, 1fr) 2fr;
+  gap: 30px;
+  padding: 20px;
+}
+.trendInfo p {
+  font-size: 12px;
+  margin: 10px 0 13px;
+  line-height: 1.5;
+}
+.chartKeys {
+  font-size: 13px;
+  font-weight: 750;
+  gap: 16px;
+  margin-top: 14px;
+}
+.chartKeys span:first-child i,
+.bars .requested {
+  background: var(--ink);
+}
+.chartKeys span:last-child i,
+.bars .allocated {
+  background: var(--accent);
+}
+.intervals {
+  gap: 3px;
+}
+.intervals button {
+  padding: 7px 13px;
+  font-size: 12px;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--ink);
+}
+.intervals [aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.trendPlot {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  position: relative;
+  align-self: center;
+  padding-top: 12px;
+}
+.bars {
+  height: 120px;
+  border-bottom: 1px solid var(--rule);
+  background: repeating-linear-gradient(
+    to top,
+    transparent 0 29px,
+    #eadfcc 29px 30px
+  );
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 4px;
+}
+.bars > div {
+  width: 27%;
+  max-width: 36px;
+  position: relative;
+  min-height: 2px;
+  border-radius: 3px 3px 0 0;
+}
+.bars b {
+  font-size: 12px;
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding-bottom: 2px;
+}
+.chartText {
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.trendPlot time {
+  font-size: 11px;
+  font-weight: 650;
+  display: block;
+  text-align: center;
+  padding-top: 7px;
+  white-space: nowrap;
+}
+.noHistory {
+  position: absolute;
+  left: 50%;
+  top: 37%;
+  transform: translate(-50%, -50%);
+  font-size: 13px;
+  text-align: center;
+  font-weight: 650;
+  padding: 5px 10px;
+  background: var(--paper);
+  width: max-content;
+  max-width: 98%;
+}
+@media (max-width: 1050px) {
+  .readings {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .readings > div {
+    padding: 13px 18px;
+  }
+  .readings strong {
+    font-size: 30px;
+  }
+  .heatGrid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .alertList {
+    max-height: 355px;
+  }
+  .coordinator .timeControls small {
+    display: none;
+  }
+}
+@media (max-width: 850px) {
+  .commandPanels,
+  .trends {
+    display: block;
+  }
+  .commandNav div {
+    gap: 12px;
+  }
+  .commandNav button {
+    padding: 11px;
+  }
+  .heatGrid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .trendPlot {
+    margin-top: 20px;
+  }
+  .alertList {
+    max-height: 270px;
+  }
+}
+@media (max-width: 710px) {
+  .commandNav div {
+    width: 100%;
+    padding: 6px 3px;
+    justify-content: space-around;
+  }
+  .commandNav a {
+    font-size: 12px;
+  }
+  .commandNav button {
+    flex: 1;
+    justify-content: center;
+    font-size: 13px;
+  }
+  .heatGrid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .coordinator .timeControls {
+    gap: 9px;
+    flex-wrap: wrap;
+  }
+  .coordinator .timeControls button {
+    padding: 9px 4px;
+  }
+}
+@media (max-width: 540px) {
+  .command h2 {
+    font-size: 20px;
+  }
+  .commandHeading,
+  .trends,
+  .alertList > a {
+    padding: 13px;
+  }
+  .commandHeading small {
+    font-size: 11px;
+  }
+  .readings {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .readings > div {
+    padding: 12px 14px;
+  }
+  .readings span {
+    font-size: 13px;
+  }
+  .readings strong {
+    margin-top: 5px;
+  }
+  .heatGrid {
+    margin: 12px;
+    gap: 4px;
+  }
+  .heatGrid a {
+    padding: 10px 7px;
+    font-size: 13px;
+  }
+  .heatKey {
+    padding: 0 12px 14px;
+    font-size: 11px;
+  }
+  .trendPlot time {
+    font-size: 10px;
+    white-space: normal;
+  }
+  .bars b {
+    font-size: 10px;
+  }
+  .bars > div {
+    width: 40%;
+  }
+  .alertList > a {
+    grid-template-columns: 52px 1fr auto;
+    gap: 8px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 380px) {
+  .commandNav a {
+    font-size: 11px;
+  }
+  .commandNav div {
+    gap: 5px;
+  }
+  .commandNav button {
+    padding: 10px 4px;
+    gap: 5px;
+  }
+  .heatGrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .readings > div {
+    padding: 10px;
+  }
+  .chartKeys {
+    gap: 10px;
+    font-size: 12px;
+  }
+}
