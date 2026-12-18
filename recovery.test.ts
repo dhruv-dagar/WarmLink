@@ -155,12 +155,12 @@ test("volunteer or assigned operator can cancel pending or held requests once", 
       assert.equal(releases(db, id).length, 1);
     }
 });
-test("cancellation races expiry on separate SQLite connections, yielding one release", async (t) => {
-  const path = file(t),
-    db = desk(t, path),
-    id = hold(db);
+async function concurrent(
+  path: string,
+  commands: { actor: number; operation: Record<string, unknown> }[],
+) {
   const gate = new Int32Array(new SharedArrayBuffer(4));
-  const workers = [1, 4].map(
+  const workers = commands.map(
     () =>
       new Worker(new URL("./race-worker.ts", import.meta.url), {
         workerData: { path },
@@ -172,10 +172,7 @@ test("cancellation races expiry on separate SQLite connections, yielding one rel
         const ready = once(w, "message");
         w.postMessage({
           gate,
-          actor: i ? 4 : 1,
-          operation: i
-            ? { action: "advance", minutes: 15 }
-            : { action: "cancel", id },
+          ...commands[i],
         });
         assert.deepEqual(await ready, ["ready"]);
       }),
@@ -183,17 +180,26 @@ test("cancellation races expiry on separate SQLite connections, yielding one rel
     const responses = workers.map((w) => once(w, "message"));
     Atomics.store(gate, 0, 1);
     Atomics.notify(gate, 0);
-    const [[cancel], [advance]] = await Promise.all(responses);
-    assert.match(advance.event, /Advanced/);
-    assert.equal(
-      stay(db, id).status,
-      cancel.error === 409 ? "Expired" : "Cancelled",
-    );
-    assert.equal(releases(db, id).length, 1);
-    assert.equal(availability(db).free, 5);
+    return await Promise.all(responses);
   } finally {
     await Promise.all(workers.map((w) => w.terminate()));
   }
+}
+test("cancellation races expiry on separate SQLite connections, yielding one release", async (t) => {
+  const path = file(t),
+    db = desk(t, path),
+    id = hold(db);
+  const [[cancel], [advance]] = await concurrent(path, [
+    { actor: 1, operation: { action: "cancel", id } },
+    { actor: 4, operation: { action: "advance", minutes: 15 } },
+  ]);
+  assert.match(advance.event, /Advanced/);
+  assert.equal(
+    stay(db, id).status,
+    cancel.error === 409 ? "Expired" : "Cancelled",
+  );
+  assert.equal(releases(db, id).length, 1);
+  assert.equal(availability(db).free, 5);
 });
 test("clock is coordinator-only, bounded, retry-safe and reset restores reports", (t) => {
   const db = desk(t);
@@ -286,5 +292,216 @@ test("a newly verified closer alternative requires a new volunteer decision", (t
   assert.equal(
     change(db, 1, { action: "reassign", id, site: "peepal" }).event,
     "Pending",
+  );
+});
+
+import { permitted } from "./storage.ts";
+
+const settings = (capacity: number, closed = false, revision = 0) => ({
+  action: "capacity",
+  site: "yamuna",
+  capacity,
+  closed,
+  revision,
+});
+
+test("Cedar limits settings, extensions and activity to the assigned operator and network actions to the coordinator", (t) => {
+  const db = desk(t);
+  for (const action of [
+    "updateCapacity",
+    "closeShelter",
+    "extendHold",
+    "shelterActivity",
+  ] as const) {
+    assert.equal(permitted(db, 2, action, "yamuna"), true);
+    for (const actor of [1, 3, 4, 999])
+      assert.equal(permitted(db, actor, action, "yamuna"), false);
+  }
+  for (const action of ["viewAnalytics", "runSimulation"] as const) {
+    for (const actor of [1, 2, 3, 4, 999])
+      assert.equal(permitted(db, actor, action), actor === 4);
+  }
+  for (const actor of [1, 3, 4])
+    assert.throws(() => change(db, actor, settings(3, true)), /assigned/);
+  assert.equal(availability(db).free, 5);
+});
+
+test("capacity edits reject invalid, stale or conflicting submissions and replay only once", (t) => {
+  const db = desk(t);
+  for (const bad of [-1, 6, 2.5, NaN])
+    assert.throws(() => change(db, 2, settings(bad)), /whole operating/);
+  assert.throws(
+    () => change(db, 2, { ...settings(3), closed: "no" }),
+    /whole operating/,
+  );
+  const update = settings(3);
+  const before = availability(db).reported;
+  change(db, 2, update, "capacity1");
+  assert.ok(change(db, 2, update, "capacity1").replayed);
+  assert.throws(
+    () => change(db, 2, settings(3, true), "capacity1"),
+    /different details/,
+  );
+  assert.throws(() => change(db, 2, settings(1)), /settings changed/);
+  assert.equal(availability(db).unavailable, 2);
+  assert.equal(availability(db).free, 3);
+  assert.equal(availability(db).reported, before);
+  assert.equal(db.prepare("SELECT * FROM history").all().length, 1);
+  assert.throws(() => request(db), /Insufficient/);
+  change(db, 2, settings(0, false, 1));
+  assert.equal(availability(db).free, 0);
+});
+
+test("temporary closure preserves occupancy, blocks new reservations and approvals and reopens at the reduced capacity", (t) => {
+  const db = desk(t);
+  const pending = request(db),
+    id = hold(db);
+  assert.throws(() => change(db, 2, settings(3, true)), /already held/);
+  change(db, 2, settings(4, true));
+  assert.equal(availability(db).free, 0);
+  assert.throws(() => request(db), /closed/);
+  assert.throws(
+    () => change(db, 2, { action: "approve", id: pending }),
+    /closed/,
+  );
+  assert.equal(stay(db, pending).status, "Pending");
+  assert.throws(() => change(db, 2, { action: "extend", id }), /Reopen/);
+  change(db, 2, { action: "arrive", id });
+  assert.equal(availability(db).checked, 4);
+  assert.throws(() => change(db, 2, settings(3, false, 1)), /already held/);
+  change(db, 2, { action: "checkout", id });
+  assert.equal(availability(db).free, 0);
+  change(db, 2, settings(4, false, 1));
+  assert.equal(availability(db).free, 4);
+  assert.equal(change(db, 2, { action: "approve", id: pending }).event, "Held");
+});
+
+test("capacity persists across restart, reopening leaves stale reports stale and reset restores the fixture", (t) => {
+  const path = file(t),
+    first = openDb(path);
+  change(first, 2, settings(2, true));
+  first.close();
+  const db = desk(t, path);
+  assert.equal(availability(db).closed, 1);
+  change(db, 4, { action: "advance", minutes: 60 });
+  assert.throws(
+    () => change(db, 1, { action: "verifyRequest", site: "yamuna" }),
+    /closed/,
+  );
+  change(db, 2, settings(2, false, 1));
+  assert.throws(
+    () => change(db, 1, { action: "request", site: "yamuna", size: 1 }),
+    /Verification/,
+  );
+  change(db, 2, settings(2, true, 2));
+  change(db, 4, { action: "reset" });
+  assert.equal(availability(db).closed, 0);
+  assert.equal(availability(db).free, 5);
+  assert.throws(() => change(db, 2, settings(1)), /settings changed/);
+});
+
+test("one authorized extension adds a full window to the original deadline and expiry releases exactly once", (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const db = desk(t),
+    id = hold(db),
+    op = { action: "extend", id };
+  for (const actor of [1, 3, 4])
+    assert.throws(() => change(db, actor, op), /assigned/);
+  const deadline = Number(stay(db, id).expires);
+  now = deadline - 1;
+  change(db, 2, op, "extend_01");
+  assert.equal(stay(db, id).expires, deadline + holdMs);
+  assert.equal(availability(db).free, 1);
+  assert.throws(() => change(db, 2, op), /already extended/);
+  now = deadline;
+  sweep(db);
+  assert.equal(stay(db, id).status, "Held");
+  now += holdMs;
+  assert.ok(change(db, 2, op, "extend_01").replayed);
+  assert.equal(stay(db, id).status, "Expired");
+  assert.equal(availability(db).free, 5);
+  assert.equal(releases(db, id).length, 1);
+});
+
+test("an extension cannot revive a hold at the deadline or bypass an outdated report", (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const db = desk(t),
+    id = hold(db);
+  db.exec("UPDATE reports SET reported=NULL WHERE site='yamuna'");
+  assert.throws(() => change(db, 2, { action: "extend", id }), /verify/);
+  now += holdMs;
+  assert.throws(() => change(db, 2, { action: "extend", id }), /live hold/);
+  assert.equal(stay(db, id).status, "Expired");
+});
+
+test("shelter activity excludes other sites and network totals are coordinator-only", async (t) => {
+  const db = desk(t);
+  change(db, 2, settings(4));
+  hold(db);
+  change(db, 3, { ...settings(6, true), site: "ridge" });
+  const server = app(db);
+  server.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const read = async (role: number) =>
+    (
+      await fetch("http://127.0.0.1:" + address.port + "/api/desk", {
+        headers: { "x-demo-role": String(role) },
+      })
+    ).json();
+  const operator = await read(2);
+  assert.equal(operator.analytics, undefined);
+  assert.deepEqual(
+    operator.events.map((e: { shelter: string }) => e.shelter),
+    ["yamuna", "yamuna", "yamuna"],
+  );
+  assert.equal((await read(3)).events.length, 1);
+  assert.deepEqual((await read(1)).events, []);
+  const network = await read(4);
+  assert.deepEqual(network.analytics, {
+    held: 4,
+    checked: 0,
+    maintenance: 3,
+    closed: 1,
+  });
+  assert.equal(network.events.length, 4);
+});
+
+test("competing edits from two sessions cannot overwrite a newer capacity revision", async (t) => {
+  const path = file(t),
+    db = desk(t, path);
+  const results = await concurrent(
+    path,
+    [2, 3].map((n) => ({ actor: 2, operation: settings(n) })),
+  );
+  assert.equal(results.filter(([x]) => x.error === 409).length, 1);
+  assert.equal(availability(db).revision, 1);
+  assert.equal(db.prepare("SELECT * FROM history").all().length, 1);
+});
+
+test("a maintenance reduction racing an approval never removes committed places", async (t) => {
+  const path = file(t),
+    db = desk(t, path),
+    id = request(db);
+  const [[approval], [edit]] = await concurrent(path, [
+    { actor: 2, operation: { action: "approve", id } },
+    { actor: 2, operation: settings(3) },
+  ]);
+  const state = availability(db);
+  if (approval.event === "Held") {
+    assert.equal(edit.error, 409);
+    assert.equal(state.free, 1);
+  } else {
+    assert.equal(approval.event, "Conflict");
+    assert.equal(state.free, 3);
+    assert.equal(state.unavailable, 2);
+  }
+  assert.equal(
+    Number(state.free) + Number(state.unavailable) + Number(state.held),
+    5,
   );
 });

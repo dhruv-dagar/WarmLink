@@ -1,6 +1,6 @@
-# Stage 7A verification
+# Stage 7B verification
 
-Use the [location walkthrough](walkthrough.md) to check the new search, pins and alternatives. The current suite contains 51 Node tests. The original Stage 7 measurements below are retained as a baseline.
+Use the [operator walkthrough](walkthrough.md#operator-controls) to check capacity, closure, extensions and activity. The suite now contains 60 Node tests, including simultaneous capacity edits and a maintenance reduction racing an approval. The original Stage 7 measurements below are retained as a baseline.
 
 Checked 18 December 2026 on Linux x86-64 with Node 24.21.0, npm 11.19.0, Python 3.12 and Chromium 158.0.8127.0. These are local measurements. The Windows browser and WSL handoff is a separate manual check.
 
@@ -10,7 +10,7 @@ From an existing WarmLink clone, fetch the candidate and check it out in a new d
 
 ```sh
 cd ~/warmlink
-git fetch origin stage/07a-delhi-locations
+git fetch origin stage/07b-operating-capacity
 review=$(mktemp -d "$HOME/warmlink-review.XXXXXXXX")
 git worktree add --detach "$review" FETCH_HEAD
 cd "$review"
@@ -57,7 +57,7 @@ python3 -m venv "$venv"
 
 The [browser check](../scripts/browser_smoke.py) launches the production server in temporary mode on a free loopback port, opens five separate browser contexts and stops its server on exit. Set `CHROMIUM_PATH` to a compatible installed Chromium executable to skip the browser download. The recorded run used this override.
 
-It checks Cedar decisions, the citywide map, neighbourhood search, pin placement, boundary rejection, the six central markers, two requests, conflicting approvals, a Ridge follow-up, expiry, checkout, one isolated race, replay and reset. The wider viewport sweep, dropped-response simulation, 100-round UI run and reconnect checks were additional release checks.
+It checks Cedar decisions, the citywide map, neighbourhood search, pin placement, boundary rejection, the six central markers, two requests, conflicting approvals, a Ridge follow-up, expiry, checkout, one isolated race, replay, reset, capacity editing, hold extension and temporary closure. The wider viewport sweep, dropped-response simulation, 100-round UI run and reconnect checks were additional release checks.
 
 ## Review notes
 

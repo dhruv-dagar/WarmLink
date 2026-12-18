@@ -832,3 +832,118 @@ nav {
   z-index: 1000;
   padding: 12px 18px;
 }
+.beds .maintenance {
+  background: repeating-linear-gradient(-45deg, #75354c 0 3px, #532437 3px 6px);
+  border-style: dashed;
+}
+.beds .paused {
+  opacity: 0.5;
+}
+.unavailable {
+  display: block;
+  color: var(--red);
+  margin-top: 3px;
+}
+.operations {
+  padding: 22px;
+  border-top: 4px solid var(--accent);
+}
+.operations h2,
+.closeToggle,
+.editCount {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.operations h2 {
+  margin: 0 0 18px;
+  font:
+    570 23px Fraunces,
+    serif;
+}
+.operations label {
+  font-size: 14px;
+  font-weight: 750;
+}
+.operations small {
+  display: block;
+  line-height: 1.5;
+  color: var(--subtle);
+}
+.editCount {
+  margin: 8px 0;
+  font-size: 14px;
+}
+.editCount input {
+  width: 84px;
+  font-weight: 750;
+  color: var(--ink);
+  background: var(--bg);
+  border-color: var(--rule);
+}
+.closeToggle {
+  border-top: 1px solid var(--rule);
+  margin: 15px 0 6px;
+  padding-top: 15px;
+  cursor: pointer;
+}
+.closeToggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--pin);
+  margin: 0;
+}
+.previewCount {
+  padding: 10px 12px;
+  background: var(--bg);
+  border-left: 3px solid var(--accent);
+  font-size: 13px;
+  margin: 15px 0;
+  font-weight: 700;
+}
+.operations button {
+  width: 100%;
+  border-radius: 24px;
+}
+@media (min-width: 851px) {
+  .operator .deskGrid {
+    grid-template-rows: auto 1fr;
+  }
+  .operator .settingsColumn {
+    grid-area: 1/2/3/3;
+  }
+  .operator #activity {
+    grid-column: 1;
+  }
+}
+@media (max-width: 850px) {
+  .operator .deskGrid {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .operator .settingsColumn {
+    display: contents;
+  }
+  .operator .policy {
+    order: 2;
+  }
+  .operator #activity {
+    order: 1;
+  }
+  .operations {
+    padding: 16px;
+  }
+}
+.networkTotals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  font-size: 13px;
+  background: var(--bg);
+  padding: 13px 20px;
+  border-bottom: 1px solid var(--rule);
+}
+.networkTotals b {
+  font-size: 16px;
+}

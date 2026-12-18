@@ -201,7 +201,7 @@ export type ReplayResult = ReturnType<
 >;
 
 // One isolated run per local demo server. Discard after 10 minutes or on replacement.
-export function raceEndpoint() {
+export function raceEndpoint(authorize: (id: number) => boolean) {
   let current: Awaited<ReturnType<typeof runRace>> | undefined;
   let running = false,
     expiry: NodeJS.Timeout | undefined;
@@ -217,7 +217,7 @@ export function raceEndpoint() {
       res.end(JSON.stringify({ error }));
     }
     if (req.method !== "POST") return fail(405, "Use POST");
-    if (req.headers["x-demo-role"] !== "4")
+    if (!authorize(Number(req.headers["x-demo-role"])))
       return fail(403, "Select Coordinator.");
     if (running) return fail(409, "Another race is running.");
     const mode = req.headers["x-race-mode"];

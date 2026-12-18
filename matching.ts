@@ -128,6 +128,11 @@ export type Availability = {
   total: number;
   reported: number | null;
   asked?: number | null;
+  unavailable?: number;
+  closed?: number;
+  revision?: number;
+  held?: number;
+  checked?: number;
 };
 export const freshnessMinutes = 60;
 
@@ -159,6 +164,7 @@ export function exclusions(
   now: number,
 ) {
   const info = catalog.find((c) => c.site === s.site);
+  if (s.closed) return ["Temporarily closed"];
   const reasons: string[] = [];
   if (!info) reasons.push("Unknown site");
   if (!Number.isSafeInteger(size) || size < 1)

@@ -10,13 +10,14 @@ import {
   Fault,
   inventory,
   canConfirm,
+  permitted,
   change,
   type Receipt,
 } from "./storage.ts";
 export { openDb, canConfirm, change } from "./storage.ts";
 import { raceEndpoint } from "./race.ts";
 export function app(db: DatabaseSync) {
-  const race = raceEndpoint();
+  const race = raceEndpoint((id) => permitted(db, id, "runSimulation"));
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     if (req.url === "/api/race") return race(req, res);
@@ -100,6 +101,8 @@ async function desk(
     } else if (req.method !== "GET") throw new Fault(405, "Invalid method");
     const time = sweep(db);
     const filter = user.role === "operator" ? String(user.site) : "";
+    const network = permitted(db, actor, "viewAnalytics");
+    const local = filter && permitted(db, actor, "shelterActivity", filter);
     res.end(
       JSON.stringify({
         receipt,
@@ -115,6 +118,13 @@ async function desk(
             }))
           : [],
         sites: db.prepare(inventory).all(),
+        analytics: network
+          ? db
+              .prepare(
+                "SELECT sum(held) AS held, sum(checked) AS checked, sum(unavailable) AS maintenance, sum(closed) AS closed FROM availability",
+              )
+              .get()
+          : undefined,
         ...time,
         rows: db
           .prepare(
@@ -127,12 +137,17 @@ async function desk(
           )
           .all(filter, filter),
         events:
-          actor === 4
+          network || local
             ? db
                 .prepare(
-                  "SELECT history.*,COALESCE(label,'System') AS label FROM history LEFT JOIN actors ON actors.id=actor ORDER BY history.id DESC LIMIT 30",
+                  `
+         SELECT h.*,coalesce(a.label,'System') AS label,coalesce(h.site,s.site) AS shelter
+         FROM history h LEFT JOIN actors a ON a.id=h.actor LEFT JOIN stays s ON s.id=h.stay
+         WHERE ?=1 OR coalesce(h.site,s.site)=?
+         ORDER BY h.id DESC LIMIT 30
+        `,
                 )
-                .all()
+                .all(Number(network), filter)
             : [],
       }),
     );
