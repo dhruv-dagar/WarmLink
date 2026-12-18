@@ -1,10 +1,16 @@
 // Shared by the volunteer view and the server. All locations are demo fixtures.
-export type Point = { lat: number; lon: number };
-export const origins = [
-  { name: "Delhi Gate", lat: 28.641, lon: 77.239 },
-  { name: "Karol Bagh", lat: 28.652, lon: 77.19 },
-  { name: "India Gate", lat: 28.613, lon: 77.229 },
-];
+import {
+  distance,
+  rowStart,
+  type Point,
+  type StoredStart,
+} from "./locations.ts";
+export { origins, distance, type Point } from "./locations.ts";
+
+export function walkingEstimate(km: number) {
+  const walkKm = km * 1.3;
+  return { km: walkKm, minutes: Math.ceil((walkKm * 60) / 4) };
+}
 export const catalog = [
   {
     site: "yamuna",
@@ -60,6 +66,61 @@ export const catalog = [
     family: true,
     age: null,
   },
+  // Dwarka, Narela, Rohini, Najafgarh, Badarpur and Dilshad Garden.
+  {
+    site: "amaltas",
+    operator: 10,
+    lat: 28.607,
+    lon: 77.048,
+    total: 6,
+    family: true,
+    age: 7,
+  },
+  {
+    site: "kesar",
+    operator: 11,
+    lat: 28.849,
+    lon: 77.097,
+    total: 8,
+    family: true,
+    age: 10,
+  },
+  {
+    site: "chinar",
+    operator: 12,
+    lat: 28.723,
+    lon: 77.122,
+    total: 5,
+    family: true,
+    age: 8,
+  },
+  {
+    site: "banyan",
+    operator: 13,
+    lat: 28.619,
+    lon: 76.988,
+    total: 7,
+    family: true,
+    age: 5,
+  },
+  {
+    site: "palash",
+    operator: 14,
+    lat: 28.501,
+    lon: 77.312,
+    total: 6,
+    family: false,
+    age: 9,
+  },
+  {
+    site: "champa",
+    operator: 15,
+    lat: 28.687,
+    lon: 77.327,
+    total: 8,
+    family: true,
+    age: 11,
+  },
 ];
 export type Availability = {
   site: string;
@@ -82,16 +143,6 @@ export function warning(reported: number | null, now: number) {
   if (needsVerification(reported, now)) return "Verification required";
   const left = Math.ceil(freshnessMinutes - (now - reported!) / 60000);
   return left <= 10 ? "Report expires in " + left + " min" : "";
-}
-
-export function distance(a: Point, b: Point) {
-  const rad = Math.PI / 180;
-  const h =
-    Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 +
-    Math.cos(a.lat * rad) *
-      Math.cos(b.lat * rad) *
-      Math.sin(((b.lon - a.lon) * rad) / 2) ** 2;
-  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
 export function ageLabel(reported: number | null, now: number) {
@@ -145,12 +196,12 @@ export function rank(
 
 export function alternative(
   sites: Availability[],
-  row: { site: string; origin: number; size: number; family: number },
+  row: StoredStart & { site: string; size: number; family: number },
   now: number,
 ) {
   const match = rank(
     sites,
-    origins[row.origin],
+    rowStart(row),
     row.size,
     Boolean(row.family),
     now,

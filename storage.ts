@@ -1,3 +1,4 @@
+import { pinAt } from "./locations.ts";
 import { clock, expire, sweep, minute, holdMs } from "./clock.ts";
 import {
   catalog,
@@ -83,6 +84,14 @@ function init(db: DatabaseSync) {
       .get()
   )
     db.exec("ALTER TABLE stays ADD COLUMN origin INTEGER NOT NULL DEFAULT 0");
+  for (const column of ["pinLat", "pinLon"]) {
+    if (
+      !db
+        .prepare("SELECT 1 FROM pragma_table_info('stays') WHERE name=?")
+        .get(column)
+    )
+      db.exec("ALTER TABLE stays ADD COLUMN " + column + " REAL");
+  }
   if (
     !db
       .prepare("SELECT 1 FROM pragma_table_info('stays') WHERE name='expires'")
@@ -172,11 +181,19 @@ export function change(
     size,
     id,
     family = false,
-    origin = 0,
+    origin: rawOrigin = 0,
     free,
   } = input ?? {};
   if (token !== undefined && !/^[a-zA-Z0-9_-]{8,128}$/.test(token))
     throw new Fault(400, "Invalid Idempotency-Key.");
+  // Normalize before recording an idempotency receipt. Never keep raw pin precision.
+  const origin = typeof rawOrigin === "number" ? rawOrigin : pinAt(rawOrigin);
+  if (
+    origin === null ||
+    (typeof origin === "number" &&
+      (!Number.isSafeInteger(origin) || !origins[origin]))
+  )
+    throw new Fault(400, "Invalid origin. Choose a point inside Delhi.");
   const payload = JSON.stringify([
     action,
     site,
@@ -207,7 +224,7 @@ export function change(
         };
       }
     }
-    const result = mutate(db, actor, input, now);
+    const result = mutate(db, actor, { ...input, origin }, now);
     if (token)
       db.prepare("INSERT INTO receipts VALUES(?,?,?,?,?)").run(
         actor,
@@ -243,16 +260,23 @@ function mutate(
       throw new Fault(400, "Enter a positive whole group size.");
     if (typeof family !== "boolean")
       throw new Fault(400, "Invalid family preference.");
-    if (!Number.isSafeInteger(origin) || !origins[origin])
-      throw new Fault(400, "Invalid origin.");
+    const named = typeof origin === "number";
     requireMatch(db, site, size, family, now);
     event = "Pending";
     key = Number(
       db
         .prepare(
-          "INSERT INTO stays(site,size,status,family,origin) VALUES(?,?,?,?,?)",
+          "INSERT INTO stays(site,size,status,family,origin,pinLat,pinLon) VALUES(?,?,?,?,?,?,?)",
         )
-        .run(site, size, event, Number(family), origin).lastInsertRowid,
+        .run(
+          site,
+          size,
+          event,
+          Number(family),
+          named ? origin : -1,
+          named ? null : origin.lat,
+          named ? null : origin.lon,
+        ).lastInsertRowid,
     );
   } else if (action === "advance") {
     if (actor !== 4)
@@ -307,6 +331,8 @@ function mutate(
         size: Number(previous.size),
         family: Number(previous.family),
         origin: Number(previous.origin),
+        pinLat: previous.pinLat as number | null,
+        pinLon: previous.pinLon as number | null,
       },
       now,
     );
@@ -319,10 +345,18 @@ function mutate(
     key = Number(
       db
         .prepare(
-          "INSERT INTO stays(site,size,status,family,origin,replaces) VALUES(?,?,?,?,?,?)",
+          "INSERT INTO stays(site,size,status,family,origin,pinLat,pinLon,replaces) VALUES(?,?,?,?,?,?,?,?)",
         )
-        .run(site, previous.size, event, previous.family, previous.origin, id)
-        .lastInsertRowid,
+        .run(
+          site,
+          previous.size,
+          event,
+          previous.family,
+          previous.origin,
+          previous.pinLat,
+          previous.pinLon,
+          id,
+        ).lastInsertRowid,
     );
   } else if (action === "report") {
     if (typeof site !== "string" || !canConfirm(db, actor, site))

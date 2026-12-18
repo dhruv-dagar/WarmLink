@@ -30,6 +30,12 @@ Open [127.0.0.1:5173](http://127.0.0.1:5173) in Windows. Keep the terminal open.
 
 **Reset demo** in Coordinator deletes simulated stays and activity on the current desk, resets its clock and reseeds reports. This affects every connected tab. Retry receipts survive a reset. Use `npm run demo` to try the walkthrough without opening any saved database.
 
+## Explore Delhi
+
+With fresh reports, search **Dwarka** for four people to find Amaltas. Choose **All Delhi** and tap inside the outline, or drag the blue starting point. The nearest eligible shelter changes with the start, group size, family preference and available places. Search runs offline across 49 named places. The 12 fictional shelters include six central sites and six outer sites.
+
+The list ranks eligible options by straight-line distance. For the selected shelter, the demo estimates walking distance as 1.3 times that distance and time at 4 km/h, rounded up to whole minutes. A warning appears when the estimate exceeds a 15-minute hold. Actual streets, crossings and walking conditions can change the journey considerably.
+
 ## Try the two-family scenario
 
 1. In **Volunteer**, keep Delhi Gate and group size 4. Select **Family accommodation**. Lotus has only two places and Peepal needs verification. Request Yamuna twice, once per family. Both requests are pending. All five places are still free.
@@ -68,13 +74,13 @@ flowchart TB
 ## Limits of this prototype
 
 - Keep the app on localhost. Anyone with access can change the demo role. All volunteers share one fictional identity. The role selector provides no authentication.
-- The local map covers Delhi NCT. The six fictional shelters and three starting landmarks are central. Map movement changes the view only. Distances are straight-line estimates. There is no route planning, live government feed or real placement service.
+- The local map uses a simplified Delhi NCT outline. Pin locations are rounded to a 0.001° grid before submission. They can appear in local stay records and retry receipts, so use fictional points only. No GPS, street routing, government feed or real placement service is used.
 - The map assets are bundled. Desk actions still need the local server. Polling can briefly show older state, so the server checks availability again.
 - The freshness and hold windows are demo assumptions. The simulator measures a single host with two SQLite connections. Its timings do not predict production traffic or network latency.
 
 ## Map data and attribution
 
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The derived database [delhi.json](delhi.json) is distributed under ODbL 1.0. The six fictional shelter fixtures are maintained separately.
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The derived map [delhi.json](delhi.json) and its extracted outline [boundary.json](boundary.json) are distributed under ODbL 1.0. Fictional shelter fixtures are maintained separately.
 
 The source is the [OpenStreetMap France Delhi NCT extract](https://download.openstreetmap.fr/extracts/asia/india/national_capital_territory_of_delhi-latest.osm.pbf) with a replication timestamp of 2026-12-17 00:26 UTC. The optional generator reads the IN-DL administrative boundary, clips features to it and projects simplified SVG paths. To refresh it, use a separate Python environment with osmium 4.4.0 and shapely 2.2.0, save the linked file as nct.osm.pbf and run `python scripts/delhi.py /path/to/nct.osm.pbf` from the repository root. Normal installs use the included data.
 
