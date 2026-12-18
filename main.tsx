@@ -3,8 +3,7 @@ import { Finder } from "./Finder.tsx";
 import {
   alternative,
   origins,
-  warning,
-  ageLabel,
+  needsVerification,
   catalog,
   type Availability,
 } from "./matching.ts";
@@ -12,6 +11,16 @@ import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 import "./recovery.css";
+import { Brand, Skyline } from "./Brand.tsx";
+import {
+  OperatorBanner,
+  Permissions,
+  Network,
+  Stamp,
+  siteName,
+  type Permission,
+} from "./Desks.tsx";
+import "./dilli.css";
 
 type Report = {
   checks: { label: string; decision: string; expected: string }[];
@@ -42,27 +51,14 @@ function Access() {
   const pass = data?.checks.every((row) => row.expected === row.decision);
   return (
     <>
-      <header>
-        <b>
-          <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
-            <rect width="36" height="36" rx="10" fill="#ffb455" />
-            <path
-              d="M6 17L18 7L30 17M10 17V28H26V17M18 28V21"
-              fill="none"
-              stroke="#142e42"
-              strokeWidth="3"
-              strokeLinecap="round"
-            />
-          </svg>
-          WarmLink
-        </b>
-        <small>Simulation • No real beds reserved</small>
-      </header>
-      <main>
+      <main className="diagnostic">
         <div className="kicker">
           DELHI &nbsp; / &nbsp; WINTER SHELTER NETWORK
         </div>
-        <h1>Who can confirm a stay?</h1>
+        <div className="mast">
+          <h1>Who can confirm a stay?</h1>
+          <Skyline />
+        </div>
         <p>
           Check which team members can approve a request at the fictional Yamuna
           shelter. Each role is evaluated locally by Cedar.
@@ -114,6 +110,7 @@ const roles = [
 ];
 type Desk = {
   sites: Availability[];
+  permissions: Permission[];
   now: number;
   offset: number;
   rows: {
@@ -126,6 +123,8 @@ type Desk = {
     expires: number | null;
     replaces: number | null;
     redirected: number;
+    updated: number | null;
+    updatedBy: string;
   }[];
   events: {
     id: number;
@@ -139,6 +138,12 @@ function Workspace({ role }: { role: number }) {
   const [data, set] = useState<Desk>();
   const [offline, setOffline] = useState(false);
   const operator = catalog.find((c) => c.operator === role);
+  const assigned = data?.sites.find((s) => s.site === operator?.site);
+  const occupants = (status: string) =>
+    data?.rows.reduce(
+      (sum, r) => sum + (r.status === status ? r.size : 0),
+      0,
+    ) ?? 0;
   const [notice, notify] = useState("");
   const [error, warn] = useState("");
   const [busy, lock] = useState(false);
@@ -220,16 +225,24 @@ function Workspace({ role }: { role: number }) {
         if (action === "request" && submittedSearch === search.current) {
           const site = String(details.site);
           const name = site[0].toUpperCase() + site.slice(1);
-          notify(
-            `Request sent to ${name} for a group of ${details.size}. See Stay requests for updates.`,
-          );
+          notify(`Request sent to ${name} for a group of ${details.size}.`);
         }
         if (action === "reassign")
           notify("New request sent. The receiving operator must approve it.");
         if (action === "verifyRequest")
           notify("Verification requested. Waiting for the shelter operator.");
         if (action === "report") notify("Availability verified.");
-      } else if (submittedSearch === search.current) warn(d.error);
+      } else if (submittedSearch === search.current) {
+        if (d.receipt?.event === "Conflict") return; // The request row already explains the conflict.
+        const prefix = operator
+          ? siteName(operator.site) + " operator"
+          : roles[role - 1];
+        warn(
+          prefix +
+            " · " +
+            (d.error || "Check the current status and try again."),
+        );
+      }
     } catch {
       retry({ action, id, details, token });
       warn("Could not confirm the result. Retry the same operation safely.");
@@ -238,16 +251,50 @@ function Workspace({ role }: { role: number }) {
       lock(false);
     }
   }
+  const feedback = (
+    <>
+      {notice && (
+        <div className="message" role="status">
+          {notice}
+          {role === 1 && <a href="#requests">View requests ↓</a>}
+        </div>
+      )}
+      {error && (
+        <div className="message problem" role="alert">
+          {error}
+        </div>
+      )}
+    </>
+  );
   return (
-    <main className={role === 1 ? "volunteer" : ""}>
-      <div className="kicker">DELHI / WINTER SHELTER NETWORK</div>
-      <h1>
-        {role === 1
-          ? "Find a stay"
-          : role === 4
-            ? "Network overview"
-            : roles[role - 1]}
-      </h1>
+    <main
+      className={
+        role === 1 ? "volunteer" : operator ? "operator" : "coordinator"
+      }
+    >
+      <div className="mast">
+        <div>
+          <div className="kicker">
+            Delhi &nbsp; / &nbsp; Winter shelter network
+          </div>
+          <h1>
+            {role === 1
+              ? "Find a shelter"
+              : role === 4
+                ? "Network overview"
+                : siteName(operator!.site) + " shelter"}
+          </h1>
+        </div>
+        <Skyline />
+      </div>
+      {data && role === 4 && (
+        <div className="jump" aria-label="Coordinator shortcuts">
+          <a href="#reports">Shelter reports</a>
+          <a href="#requests">Stay requests</a>
+          <a href="#simulator">Allocation simulator</a>
+          <a href="#activity">Activity</a>
+        </div>
+      )}
       {offline && (
         <div role="alert" className="offline">
           Connection lost. Displayed counts may be outdated. Reconnecting…
@@ -279,7 +326,8 @@ function Workspace({ role }: { role: number }) {
       {data && role !== 4 && data.offset > 0 && (
         <div className="offset">Demo clock · +{data.offset} min</div>
       )}
-      {role === 4 && <RacePanel />}
+
+      {role !== 1 && feedback}
       {uncertain && (
         <section className="row">
           Unconfirmed {uncertain.action}
@@ -304,6 +352,7 @@ function Workspace({ role }: { role: number }) {
         <>
           {role === 1 ? (
             <Finder
+              feedback={feedback}
               onSelectionChange={clearFeedback}
               verify={(site) => send("verifyRequest", undefined, { site })}
               sites={data.sites}
@@ -313,165 +362,189 @@ function Workspace({ role }: { role: number }) {
                 send("request", undefined, { site, size, family, origin })
               }
             />
-          ) : (
-            <div className="cards">
-              {data.sites.map((s) => (
-                <section key={s.site}>
-                  <strong>{s.site} shelter</strong>
-                  <h2>
-                    {s.free} <small>of {s.total} places free</small>
-                  </h2>
-                  <progress value={s.free} max={s.total} />
-                  <div style={{ textTransform: "none" }}>
-                    <small>{ageLabel(s.reported, data.now)}</small>
-                    {warning(s.reported, data.now) && (
-                      <small className="reportWarning">
-                        {warning(s.reported, data.now)}
+          ) : assigned ? (
+            <OperatorBanner
+              site={assigned}
+              now={data.now}
+              held={occupants("Held")}
+              checked={occupants("Checked in")}
+              disabled={disabled}
+              verify={() =>
+                send("report", undefined, {
+                  site: assigned.site,
+                  free: assigned.free,
+                })
+              }
+            />
+          ) : null}
+          <div className="deskGrid">
+            {role === 4 && (
+              <div id="reports">
+                <Network sites={data.sites} now={data.now} />
+              </div>
+            )}
+            <section id="requests" tabIndex={-1}>
+              <div className="top">
+                <strong>Stay requests</strong>
+                <span>
+                  {offline ? (
+                    "Disconnected"
+                  ) : (
+                    <>
+                      As of <Stamp ms={data.now} />
+                    </>
+                  )}
+                </span>
+              </div>
+              {!data.rows.length && <footer>No requests yet.</footer>}
+              {data.rows.map((r) => (
+                <div className="row request" key={r.id}>
+                  <div>
+                    <b>
+                      #{r.id} · {siteName(r.site)} · Group of {r.size}
+                    </b>
+                    {r.family ? " · Family" : ""}
+                    {r.updated != null && (
+                      <small className="source">
+                        {r.updatedBy} · <Stamp ms={r.updated} />
                       </small>
                     )}
-                    {!!s.asked && (
-                      <strong className="reportWarning">
-                        Volunteer requested verification
-                      </strong>
+                    {r.replaces !== null && (
+                      <small className="source">
+                        Follow-up to #{r.replaces}
+                      </small>
+                    )}
+                    {r.status === "Held" && r.expires !== null && (
+                      <Countdown
+                        expires={r.expires}
+                        now={data.now}
+                        offline={offline}
+                      />
                     )}
                   </div>
-                  {operator?.site === s.site && (
-                    <button
+                  <em data-status={r.status}>{r.status}</em>
+                  {["Conflict", "Expired", "Declined"].includes(r.status) && (
+                    <Recovery
+                      row={r}
+                      data={data}
                       disabled={disabled}
-                      style={{ marginTop: 10 }}
-                      onClick={() =>
-                        send("report", undefined, {
-                          site: s.site,
-                          free: s.free,
-                        })
+                      request={
+                        role === 1
+                          ? (site) => send("reassign", r.id, { site })
+                          : undefined
                       }
-                    >
-                      Verify {s.free} free
-                    </button>
-                  )}
-                </section>
-              ))}
-            </div>
-          )}
-          {notice && <p role="status">{notice}</p>}
-          {error && <p role="alert">{error}</p>}
-          <section>
-            <div className="top">
-              <strong>Stay requests</strong>
-              <span>Updates automatically</span>
-            </div>
-            {!data.rows.length && <footer>No requests yet.</footer>}
-            {data.rows.map((r) => (
-              <div className="row" key={r.id}>
-                <div>
-                  #{r.id} · {r.site} · Group of {r.size}
-                  {r.family ? " · Family" : ""}
-                  {r.replaces !== null && (
-                    <small className="source">Follow-up to #{r.replaces}</small>
-                  )}
-                  {r.status === "Held" && r.expires !== null && (
-                    <Countdown
-                      expires={r.expires}
-                      now={data.now}
-                      offline={offline}
                     />
                   )}
-                </div>
-                <em className={r.status === "Held" ? "Allow" : ""}>
-                  {r.status}
-                </em>
-                {["Conflict", "Expired", "Declined"].includes(r.status) && (
-                  <Recovery
-                    row={r}
-                    data={data}
-                    disabled={disabled}
-                    request={
-                      role === 1
-                        ? (site) => send("reassign", r.id, { site })
-                        : undefined
-                    }
-                  />
-                )}
-                {(operator || role === 1) && (
-                  <div className="actions">
-                    {operator && r.status === "Pending" && (
-                      <>
+                  {operator &&
+                    assigned &&
+                    r.status === "Pending" &&
+                    needsVerification(assigned.reported, data.now) && (
+                      <small className="needReport">
+                        Verify your free places above before approving.
+                      </small>
+                    )}
+                  {(operator || role === 1) && (
+                    <div className="actions">
+                      {operator && r.status === "Pending" && (
+                        <>
+                          <button
+                            disabled={
+                              disabled ||
+                              !assigned ||
+                              needsVerification(assigned.reported, data.now)
+                            }
+                            onClick={() => send("approve", r.id)}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            disabled={disabled}
+                            className="secondary"
+                            onClick={() => send("decline", r.id)}
+                          >
+                            Decline
+                          </button>
+                        </>
+                      )}
+                      {operator && r.status === "Held" && (
                         <button
                           disabled={disabled}
-                          onClick={() => send("approve", r.id)}
+                          onClick={() => send("arrive", r.id)}
                         >
-                          Approve
+                          Check in
                         </button>
+                      )}
+                      {operator && r.status === "Checked in" && (
                         <button
                           disabled={disabled}
+                          onClick={() => send("checkout", r.id)}
+                        >
+                          Check out
+                        </button>
+                      )}
+                      {["Held", "Pending"].includes(r.status) && (
+                        <button
                           className="secondary"
-                          onClick={() => send("decline", r.id)}
-                        >
-                          Decline
-                        </button>
-                      </>
-                    )}
-                    {operator && r.status === "Held" && (
-                      <button
-                        disabled={disabled}
-                        onClick={() => send("arrive", r.id)}
-                      >
-                        Check in
-                      </button>
-                    )}
-                    {operator && r.status === "Checked in" && (
-                      <button
-                        disabled={disabled}
-                        onClick={() => send("checkout", r.id)}
-                      >
-                        Check out
-                      </button>
-                    )}
-                    {["Held", "Pending"].includes(r.status) && (
-                      <button
-                        className="secondary"
-                        disabled={disabled}
-                        onClick={() => {
-                          if (
-                            confirm(
-                              "Cancel request #" +
-                                r.id +
-                                " and release any held places?",
+                          disabled={disabled}
+                          onClick={() => {
+                            if (
+                              confirm(
+                                "Cancel request #" +
+                                  r.id +
+                                  " and release any held places?",
+                              )
                             )
-                          )
-                            send("cancel", r.id);
-                        }}
-                      >
-                        Cancel request
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-          </section>
-          {role === 4 && (
-            <section>
-              <div className="top">Recent activity</div>
-              {data.events.map((e) => (
-                <div className="row" key={e.id}>
-                  {e.stay ? "#" + e.stay : "Desk"} · {e.label} · {e.event}
-                  <small>{new Date(e.at).toLocaleTimeString()}</small>
+                              send("cancel", r.id);
+                          }}
+                        >
+                          Cancel request
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))}
-              <footer>
-                <button
-                  disabled={disabled}
-                  onClick={() =>
-                    confirm(
-                      "Clear all simulated requests and history, reset the clock and restore the original reports?",
-                    ) && send("reset")
-                  }
-                >
-                  Reset demo
-                </button>
-              </footer>
             </section>
+            {operator && <Permissions checks={data.permissions} />}
+          </div>
+          {role === 4 && (
+            <div className="deskGrid">
+              <div id="simulator">
+                <RacePanel />
+              </div>
+              <section id="activity">
+                <div className="top">
+                  <strong>Recent activity</strong>
+                </div>
+                {!data.events.length && (
+                  <footer>
+                    New requests and operator decisions will appear here.
+                  </footer>
+                )}
+                <div className="events">
+                  {data.events.map((e) => (
+                    <div className="row" key={e.id}>
+                      {e.stay ? "#" + e.stay : "Desk"} · {e.label} · {e.event}
+                      <small>
+                        <Stamp ms={e.at} />
+                      </small>
+                    </div>
+                  ))}
+                </div>
+                <footer>
+                  <button
+                    disabled={disabled}
+                    onClick={() =>
+                      confirm(
+                        "Clear all simulated requests and history, reset the clock and restore the original reports?",
+                      ) && send("reset")
+                    }
+                  >
+                    Reset demo
+                  </button>
+                </footer>
+              </section>
+            </div>
           )}
         </>
       )}
@@ -566,10 +639,19 @@ function Recovery({
   );
 }
 function App() {
-  const [role, set] = useState(Number(sessionStorage.role) || 1);
+  const [role, set] = useState(
+    roles[Number(sessionStorage.role) - 1] ? Number(sessionStorage.role) : 1,
+  );
   return (
     <>
       <nav>
+        <Brand />
+        {role !== 5 && (
+          <a className="skip" href="#requests">
+            Skip to stay requests
+          </a>
+        )}
+
         <label>
           Demo role{" "}
           <select
@@ -577,6 +659,7 @@ function App() {
             onChange={(e) => {
               sessionStorage.role = e.target.value;
               set(Number(e.target.value));
+              window.scrollTo(0, 0);
             }}
           >
             {roles.map((r, i) => (
@@ -587,17 +670,7 @@ function App() {
           </select>
         </label>
       </nav>
-      {role === 5 ? (
-        <Access />
-      ) : (
-        <>
-          <header>
-            <b>WarmLink</b>
-            <small>Simulation • No real beds reserved</small>
-          </header>
-          <Workspace key={role} role={role} />
-        </>
-      )}
+      {role === 5 ? <Access /> : <Workspace key={role} role={role} />}
     </>
   );
 }

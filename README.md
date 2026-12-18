@@ -1,4 +1,4 @@
-# WarmLink · Stage 5
+# WarmLink · Stage 6 · Dilli
 
 Find a Delhi shelter that can take an entire group and has a recent availability report. This Winter Hacks 2026 prototype uses fictional sites, requests and operator identities. No real beds are reserved. Keep it on localhost. The demo role selector is not authentication.
 
@@ -14,7 +14,26 @@ npm start
 
 Open http://127.0.0.1:5173 in Windows. Stop with Ctrl+C. If busy, use PORT=5174 npm start and change the browser port. Use npm run dev to rebuild and serve after edits. npm run check type-checks, builds with Vite and runs the Node tests using isolated databases.
 
-Upgrading preserves existing requests. Each pre-upgrade hold gets a single 15-minute grace period on the first Stage 5 start. Checked-in groups stay checked in. The coordinator's Reset demo button **deletes** simulated stays and history and restores the original clock and six demo reports. It clears outstanding verification requests. Use it only if you want a fresh scenario.
+Upgrading preserves existing requests. Each pre-upgrade hold gets a single 15-minute grace period on the first start with timed holds. Checked-in groups stay checked in. The coordinator's Reset demo button **deletes** simulated stays and history and restores the original clock and six demo reports. It clears outstanding verification requests. Use it only if you want a fresh scenario.
+
+## Dilli walkthrough
+
+Run `npm run demo` after building to use a fresh in-memory desk. Each browser tab has its own role. Try the following in three tabs or switch roles within one tab.
+
+1. **Volunteer** — Choose Delhi Gate, group size four and family accommodation. Request Yamuna twice to represent two families. The map and list use the same eligibility rules. A blue dot marks the starting point, an amber pin marks the selection, and the detail panel explains eligibility.
+2. **Yamuna operator** — Check the Cedar panel. It evaluates the current role for Yamuna and a comparison shelter using the server's local policy. Approve each request. Expect one hold, one conflict and one free place. The queue shows who made the latest decision and when. A Cedar allow decision still requires enough free places and a current report.
+3. **Coordinator** — Review the network and the two requests. The verified total excludes outdated and missing reports. Use the shortcuts to inspect activity or try the isolated simulator. Times are in IST and use the simulation clock.
+4. **Volunteer** — Select the suggested Ridge follow-up for the conflicting family. The Ridge operator must approve the new request. A pending follow-up holds no places.
+
+Try the same flow at phone width. The operator sees the assigned shelter's report and queue. The coordinator sees reports across the network. The standalone Cedar check uses a fixed Yamuna example. The design uses an original Delhi skyline and a map-first layout informed by [Esri Nearby](https://doc.arcgis.com/en/instant-apps/latest/create-apps/nearby.htm).
+
+### Map checks
+
+1. Choose **All Delhi** to see the Delhi NCT outline. The numbered circle groups the six central shelters. Zoom into Narela in the north, Najafgarh in the west, Asola in the south or Shahdara in the east. Tap the circle or use **Show all shelters** to return. Drag or swipe to pan. Zoom using the wheel, pinch or the plus and minus buttons. Focus the map and use the arrow keys. Wait for a desk poll and confirm your view stays put.
+2. Select a numbered pin and check the corresponding list entry. Select a distant list entry at high zoom and check that the map brings the pin into view. Use **Show all shelters** to fit the six pins again. Try **Expand map** and **Shrink map**.
+3. Resize to phone width and check that all six pins fit after selecting **Show all shelters**. Map movement changes the view only. Distances and matches still start at the chosen landmark.
+
+The offline map covers the full National Capital Territory of Delhi. Hatching marks land outside the NCT. The six fictional shelters and the three starting landmarks remain in central Delhi. It omits minor features and uses approximate neighbourhood labels. It cannot provide directions or real shelter information.
 
 ## Try expiry and recovery
 
@@ -57,7 +76,7 @@ When Yamuna has five free places and a fresh report, submit two separate request
 
 ## How it works
 
-- The same matching module powers the React view and server-side validation. Map pins use preset coordinates on an illustrative offline diagram. Distances use the Haversine formula. The dashed line shows straight-line distance, not a travel route.
+- The same matching module powers the React view and server-side validation. Map pins use preset coordinates on a simplified local Delhi street map. Distances use the Haversine formula. The dashed line shows straight-line distance, not a travel route.
 - Exclude insufficient capacity, incompatible family requirements and missing, future or expired reports. The 60-minute threshold is a demo assumption. Reports persist across restarts. A shelter operator can reconfirm the displayed free count. Eligible sites sort by unrounded distance, then stable site name.
 - The Node API checks eligibility again inside the SQLite write transaction at approval. A pending request consumes no capacity. A hold or check-in counts once. Only a hold expires automatically. Simulated identity comes from a per-tab role header. The local AWS Cedar engine evaluates operator permissions against the shelter. Choose Cedar check to run the four-role diagnostic.
 - No AWS credentials, paid APIs or external map tiles are needed. The first npm install needs internet. The SQLite database is excluded from Git.
@@ -68,6 +87,14 @@ When Yamuna has five free places and a fresh report, submit two separate request
 - Each desk POST requires an `Idempotency-Key` of 8–128 ASCII letters, digits, hyphens or underscores. The key is scoped to the demo actor. A repeated operation returns the original receipt and the current queue. A different payload with the same key is refused. A capacity conflict returns HTTP 409 with a saved decision.
 - Use **Retry safely** after an interrupted response in the same tab. A separate click on Request stay starts a new request. Receipts persist after restarts and demo resets to prevent delayed replays. A fresh database clears all receipts. Demo actors share the same local queue.
 
+## Map data and attribution
+
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The derived database [delhi.json](delhi.json) is distributed under ODbL 1.0. The six fictional shelter fixtures are maintained separately.
+
+The source is the [OpenStreetMap France Delhi NCT extract](https://download.openstreetmap.fr/extracts/asia/india/national_capital_territory_of_delhi-latest.osm.pbf) with a replication timestamp of 2026-12-17 00:26 UTC. The optional generator reads the IN-DL administrative boundary, clips features to it and projects simplified SVG paths. To refresh it, use a separate Python environment with osmium 4.4.0 and shapely 2.2.0, save the linked file as nct.osm.pbf and run `python scripts/delhi.py /path/to/nct.osm.pbf` from the repository root. Normal installs use the included data.
+
 ## Credits
+
+[Leaflet](https://leafletjs.com/) provides map interaction. Lucide supplies interface icons. Manrope and Fraunces are bundled via Fontsource. See [third-party notices](docs/map-notices.txt).
 
 OpenAI Codex assisted with implementation, tests and documentation. Dependencies and licenses are listed in package-lock.json. [Cedar](https://github.com/cedar-policy/cedar) uses Apache-2.0.

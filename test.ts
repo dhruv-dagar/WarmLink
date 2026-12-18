@@ -232,3 +232,104 @@ test("migrate existing stays without losing a hold or refreshing stale timestamp
     1,
   );
 });
+
+test("operator panels check the assigned and comparison shelters against Cedar", async (t) => {
+  const db = openDb(":memory:");
+  const server = app(db).listen(0, "127.0.0.1");
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+  await once(server, "listening");
+  const addr = server.address();
+  assert(addr && typeof addr === "object");
+  const desk = async (role: number) =>
+    (
+      await fetch("http://127.0.0.1:" + addr.port + "/api/desk", {
+        headers: { "x-demo-role": String(role) },
+      })
+    ).json();
+  for (const [role, site] of [
+    [2, "yamuna"],
+    [3, "ridge"],
+    [7, "peepal"],
+  ] as const) {
+    assert.deepEqual((await desk(role)).permissions, [
+      { site, allowed: true },
+      { site: site === "yamuna" ? "ridge" : "yamuna", allowed: false },
+    ]);
+  }
+  assert.deepEqual((await desk(1)).permissions, []);
+  assert.deepEqual((await desk(4)).permissions, []);
+});
+
+test("desk shows the latest decision time, actor and conflict to the correct roles", async (t) => {
+  const db = openDb(":memory:");
+  const server = app(db).listen(0, "127.0.0.1");
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+  await once(server, "listening");
+  const addr = server.address();
+  assert(addr && typeof addr === "object");
+  const rows = async (role: number) =>
+    (
+      await (
+        await fetch("http://127.0.0.1:" + addr.port + "/api/desk", {
+          headers: { "x-demo-role": String(role) },
+        })
+      ).json()
+    ).rows;
+  const request = { action: "request", size: 4, site: "yamuna", family: true };
+  const first = change(db, 1, request).id;
+  const second = change(db, 1, request).id;
+  change(db, 2, { action: "approve", id: first });
+  change(db, 2, { action: "approve", id: second });
+  const at = db
+    .prepare("SELECT at FROM history WHERE stay=? ORDER BY id DESC LIMIT 1")
+    .get(second)!.at;
+  for (const role of [1, 2, 4]) {
+    const result = await rows(role);
+    assert.equal(result[0].updatedBy, "Yamuna operator");
+    assert.equal(result[0].updated, at);
+    assert.equal(result[0].status, "Conflict");
+    assert.equal(result[1].status, "Held");
+  }
+  assert.deepEqual(await rows(3), []);
+  change(db, 4, { action: "advance", minutes: 15 });
+  const expired = (await rows(2))[1];
+  assert.equal(expired.status, "Expired");
+  assert.equal(expired.updatedBy, "System");
+  assert.equal(expired.updated, expired.expires);
+});
+
+import delhi from "./delhi.json" with { type: "json" };
+
+test("offline map fits the NCT boundary and includes roads in outer Delhi", () => {
+  const [[south, west], [north, east]] = delhi.bounds;
+  assert.ok(south < 28.41 && north > 28.88 && west < 76.84 && east > 77.34);
+  assert.match(delhi.outline, /^M.+Z$/);
+  // Each absolute M starts a new road segment in the projected SVG.
+  const roads = Array.from(
+    (delhi.main + delhi.road + delhi.lane).matchAll(/M(\d+) (\d+)/g),
+    ([, x, y]) => [Number(x), Number(y)],
+  );
+  const mercator = (lat: number) => Math.asinh(Math.tan((lat * Math.PI) / 180));
+  for (const [area, lat, lon] of [
+    ["Narela", 28.8426, 77.0918],
+    ["Mundhela Kalan", 28.6118, 76.8953],
+    ["Dwarka", 28.6007, 77.0429],
+    ["Asola", 28.4531, 77.1848],
+    ["Shahdara", 28.6773, 77.2903],
+  ] as const) {
+    const x = (delhi.width * (lon - west)) / (east - west);
+    const y =
+      (delhi.height * (mercator(north) - mercator(lat))) /
+      (mercator(north) - mercator(south));
+    assert.ok(
+      roads.some(([a, b]) => Math.hypot(a - x, b - y) < 120),
+      "No roads near " + area,
+    );
+  }
+});

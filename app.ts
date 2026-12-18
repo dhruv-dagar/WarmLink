@@ -42,14 +42,16 @@ export function app(db: DatabaseSync) {
       const file = url === "/" ? "/index.html" : url;
       if (
         (file === "/index.html" ||
-          /^\/assets\/[a-zA-Z0-9_-]+\.(js|css)$/.test(file)) &&
+          /^\/assets\/[a-zA-Z0-9_-]+\.(js|css|woff2)$/.test(file)) &&
         existsSync("dist" + file)
       ) {
-        const type = file.endsWith(".js")
-          ? "text/javascript"
-          : file.endsWith(".css")
-            ? "text/css"
-            : "text/html";
+        const type = file.endsWith(".woff2")
+          ? "font/woff2"
+          : file.endsWith(".js")
+            ? "text/javascript"
+            : file.endsWith(".css")
+              ? "text/css"
+              : "text/html";
         res
           .writeHead(200, { "Content-Type": type + "; charset=utf-8" })
           .end(readFileSync("dist" + file));
@@ -105,11 +107,23 @@ async function desk(
           receipt?.event === "Conflict"
             ? "Insufficient capacity. Check the alternative for this group."
             : undefined,
+        // These checks explain the demo role. Writes still enforce Cedar under the lock.
+        permissions: filter
+          ? [filter, filter === "yamuna" ? "ridge" : "yamuna"].map((site) => ({
+              site,
+              allowed: canConfirm(db, actor, site),
+            }))
+          : [],
         sites: db.prepare(inventory).all(),
         ...time,
         rows: db
           .prepare(
-            "SELECT s.*,EXISTS(SELECT 1 FROM stays next WHERE next.replaces=s.id) AS redirected FROM stays s WHERE ?='' OR site=? ORDER BY id DESC",
+            `SELECT s.*, EXISTS(SELECT 1 FROM stays next WHERE next.replaces=s.id) AS redirected,
+                 h.at AS updated, coalesce(a.label, 'System') AS updatedBy
+             FROM stays s
+             LEFT JOIN history h ON h.id=(SELECT max(id) FROM history WHERE stay=s.id)
+             LEFT JOIN actors a ON a.id=h.actor
+             WHERE ?='' OR s.site=? ORDER BY s.id DESC`,
           )
           .all(filter, filter),
         events:
