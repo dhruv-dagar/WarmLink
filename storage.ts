@@ -32,14 +32,33 @@ export function openDb(path: string) {
 }
 
 export function canConfirm(db: DatabaseSync, id: number, site: string) {
+  return permitted(db, id, "confirm", site);
+}
+type Action =
+  | "confirm"
+  | "updateCapacity"
+  | "closeShelter"
+  | "extendHold"
+  | "shelterActivity"
+  | "viewAnalytics"
+  | "runSimulation";
+export function permitted(
+  db: DatabaseSync,
+  id: number,
+  action: Action,
+  site?: string,
+) {
   const actor = db.prepare("SELECT role,site FROM actors WHERE id=?").get(id);
   if (!actor) return false;
   const principal = { type: "User", id: String(id) };
-  const resource = { type: "Shelter", id: site };
+  const resource =
+    site === undefined
+      ? { type: "Network", id: "delhi" }
+      : { type: "Shelter", id: site };
   const result = isAuthorized({
     principal,
     resource,
-    action: { type: "Action", id: "confirm" },
+    action: { type: "Action", id: action },
     context: {},
     policies: { staticPolicies: rules },
     entities: [
@@ -48,7 +67,7 @@ export function canConfirm(db: DatabaseSync, id: number, site: string) {
         attrs: { role: String(actor.role), site: String(actor.site) },
         parents: [],
       },
-      { uid: resource, attrs: { site }, parents: [] },
+      { uid: resource, attrs: site === undefined ? {} : { site }, parents: [] },
     ],
   });
   if (result.type === "failure" || result.response.diagnostics.errors.length)
@@ -70,8 +89,40 @@ function init(db: DatabaseSync) {
  CREATE TABLE IF NOT EXISTS stays(id INTEGER PRIMARY KEY AUTOINCREMENT,site TEXT REFERENCES shelters(site),size INTEGER NOT NULL CHECK(size>0),status TEXT NOT NULL) STRICT;
  CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY,stay INTEGER,actor INTEGER,event TEXT,at INTEGER) STRICT;
  CREATE INDEX IF NOT EXISTS history_by_stay ON history(stay,id);
- CREATE VIEW IF NOT EXISTS availability AS SELECT s.*,total-coalesce((SELECT sum(size) FROM stays WHERE site=s.site AND status IN ('Held','Checked in')),0) AS free FROM shelters s;
  `);
+  // Replace the original view once, atomically, including on existing desks.
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    if (
+      !db
+        .prepare(
+          "SELECT 1 FROM pragma_table_info('shelters') WHERE name='unavailable'",
+        )
+        .get()
+    ) {
+      db.exec(`
+      ALTER TABLE shelters ADD COLUMN unavailable INTEGER NOT NULL DEFAULT 0 CHECK(unavailable BETWEEN 0 AND total);
+      ALTER TABLE shelters ADD COLUMN closed INTEGER NOT NULL DEFAULT 0 CHECK(closed IN (0,1));
+      ALTER TABLE shelters ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE stays ADD COLUMN extended INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE history ADD COLUMN site TEXT REFERENCES shelters(site);
+      DROP VIEW IF EXISTS availability;
+      CREATE VIEW availability AS
+        WITH used AS (
+          SELECT site, sum(CASE WHEN status='Held' THEN size ELSE 0 END) AS held,
+            sum(CASE WHEN status='Checked in' THEN size ELSE 0 END) AS checked
+          FROM stays WHERE status IN ('Held','Checked in') GROUP BY site
+        )
+        SELECT s.*, coalesce(u.held,0) AS held, coalesce(u.checked,0) AS checked,
+          CASE WHEN closed THEN 0 ELSE total-unavailable-coalesce(u.held,0)-coalesce(u.checked,0) END AS free
+        FROM shelters s LEFT JOIN used u USING(site);
+    `);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
   if (
     !db
       .prepare("SELECT 1 FROM pragma_table_info('stays') WHERE name='family'")
@@ -202,6 +253,9 @@ export function change(
     family,
     origin,
     free,
+    ...(action === "capacity"
+      ? [input.capacity, input.closed, input.revision]
+      : []),
   ]);
   db.exec("BEGIN IMMEDIATE");
   try {
@@ -298,6 +352,7 @@ function mutate(
       typeof site === "string" &&
       db.prepare(inventory + " WHERE a.site=?").get(site);
     if (!s) throw new Fault(400, "Unknown shelter.");
+    if (s.closed) throw new Fault(409, "This shelter is temporarily closed.");
     if (!needsVerification(s.reported as number | null, now))
       throw new Fault(409, "This report is still current.");
     if (
@@ -358,12 +413,72 @@ function mutate(
           id,
         ).lastInsertRowid,
     );
+  } else if (action === "capacity") {
+    if (
+      typeof site !== "string" ||
+      !permitted(db, actor, "updateCapacity", site)
+    )
+      throw new Fault(403, "Only the assigned operator can update capacity.");
+    const current = db
+      .prepare("SELECT * FROM availability WHERE site=?")
+      .get(site);
+    if (!current) throw new Fault(400, "Unknown shelter.");
+    const { capacity, closed, revision } = input;
+    const total = Number(current.total),
+      committed = Number(current.held) + Number(current.checked);
+    if (
+      !Number.isSafeInteger(capacity) ||
+      capacity < 0 ||
+      capacity > total ||
+      typeof closed !== "boolean" ||
+      !Number.isSafeInteger(revision)
+    )
+      throw new Fault(
+        400,
+        "Choose a whole operating capacity from 0 to " + total + ".",
+      );
+    const toggle = closed !== Boolean(current.closed);
+    if (toggle && !permitted(db, actor, "closeShelter", site))
+      throw new Fault(403, "Cannot change shelter status.");
+    if (revision !== current.revision)
+      throw new Fault(
+        409,
+        "Capacity settings changed. Review the latest values.",
+      );
+    if (capacity < committed)
+      throw new Fault(
+        409,
+        "At least " + committed + " places are already held or checked in.",
+      );
+    const previous = total - Number(current.unavailable);
+    if (!toggle && previous === capacity)
+      throw new Fault(409, "Capacity settings are unchanged.");
+    db.prepare(
+      "UPDATE shelters SET unavailable=?,closed=?,revision=revision+1 WHERE site=?",
+    ).run(total - capacity, Number(closed), site);
+    if (closed) db.prepare("DELETE FROM verification WHERE site=?").run(site);
+    key = null;
+    event =
+      (toggle
+        ? closed
+          ? "Closed to new stays"
+          : "Reopened"
+        : "Capacity updated") +
+      " · " +
+      previous +
+      " → " +
+      capacity +
+      " operating · " +
+      (total - capacity) +
+      " unavailable";
   } else if (action === "report") {
     if (typeof site !== "string" || !canConfirm(db, actor, site))
       throw new Fault(403, "Only the assigned operator can verify capacity.");
     const current = db
-      .prepare("SELECT free FROM availability WHERE site=?")
+      .prepare("SELECT free,closed FROM availability WHERE site=?")
       .get(site);
+    if (current?.closed)
+      throw new Fault(409, "Reopen before verifying availability.");
     if (!current || current.free !== input.free)
       throw new Fault(
         409,
@@ -375,7 +490,7 @@ function mutate(
     key = null;
   } else if (action === "reset" && actor === 4) {
     db.exec(
-      "DELETE FROM history; DELETE FROM stays; DELETE FROM reports; DELETE FROM verification; UPDATE demo_clock SET minutes=0;",
+      "UPDATE shelters SET unavailable=0,closed=0,revision=revision+1; DELETE FROM history; DELETE FROM stays; DELETE FROM reports; DELETE FROM verification; UPDATE demo_clock SET minutes=0;",
     );
     seedReports(db);
     return { id: null, event: "Reset" };
@@ -392,7 +507,35 @@ function mutate(
         403,
         "Only the assigned operator can update this request.",
       );
-    if (action === "cancel" && ["Held", "Pending"].includes(String(row.status)))
+    if (action === "extend") {
+      if (!permitted(db, actor, "extendHold", String(row.site)))
+        throw new Fault(403, "Only the assigned operator can extend a hold.");
+      if (
+        row.status !== "Held" ||
+        row.expires === null ||
+        Number(row.expires) <= now
+      )
+        throw new Fault(409, "Only a live hold can be extended.");
+      if (row.extended) throw new Fault(409, "This hold was already extended.");
+      const siteState = db
+        .prepare(inventory + " WHERE a.site=?")
+        .get(row.site)!;
+      if (
+        siteState.closed ||
+        needsVerification(siteState.reported as number | null, now)
+      )
+        throw new Fault(
+          409,
+          "Reopen and verify the shelter before extending a hold.",
+        );
+      db.prepare(
+        "UPDATE stays SET extended=1,expires=expires+? WHERE id=?",
+      ).run(holdMs, id);
+      event = "Extended hold by " + holdMs / minute + " min";
+    } else if (
+      action === "cancel" &&
+      ["Held", "Pending"].includes(String(row.status))
+    )
       event = "Cancelled";
     else if (action === "checkout" && row.status === "Checked in")
       event = "Checked out";
@@ -403,8 +546,10 @@ function mutate(
       event = "Declined";
     else if (action === "approve" && row.status === "Pending") {
       const current = db
-        .prepare("SELECT free FROM availability WHERE site=?")
+        .prepare("SELECT free,closed FROM availability WHERE site=?")
         .get(row.site)!;
+      if (current.closed)
+        throw new Fault(409, "Temporarily closed. Reopen before approving.");
       if (Number(row.size) > Number(current.free)) {
         event = "Conflict";
       } else {
@@ -418,17 +563,21 @@ function mutate(
         event = "Held";
       }
     } else throw new Fault(409, "Invalid status change.");
-    db.prepare("UPDATE stays SET status=?, expires=? WHERE id=?").run(
-      event,
-      event === "Held" ? now + holdMs : null,
-      id,
-    );
+    if (action !== "extend")
+      db.prepare("UPDATE stays SET status=?, expires=? WHERE id=?").run(
+        event,
+        event === "Held" ? now + holdMs : null,
+        id,
+      );
   }
-  db.prepare("INSERT INTO history(stay,actor,event,at) VALUES(?,?,?,?)").run(
+  db.prepare(
+    "INSERT INTO history(stay,actor,event,at,site) VALUES(?,?,?,?,?)",
+  ).run(
     key,
     actor,
     action === "reassign" ? "Pending via #" + id : event,
     now,
+    ["report", "capacity", "verifyRequest"].includes(action) ? site : null,
   );
   return { id: key, event };
 }

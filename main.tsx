@@ -1,3 +1,4 @@
+import { holdMs, minute } from "./clock.ts";
 import { rowStart } from "./locations.ts";
 import { RacePanel } from "./RacePanel.tsx";
 import { Finder } from "./Finder.tsx";
@@ -14,11 +15,13 @@ import "./recovery.css";
 import { Brand, Skyline } from "./Brand.tsx";
 import {
   OperatorBanner,
+  CapacityEditor,
   Permissions,
   Network,
   Stamp,
   siteName,
   type Permission,
+  type NetworkTotals,
 } from "./Desks.tsx";
 import "./dilli.css";
 
@@ -109,6 +112,7 @@ const roles = [
     .map((c) => c.site[0].toUpperCase() + c.site.slice(1) + " operator"),
 ];
 type Desk = {
+  analytics?: NetworkTotals;
   sites: Availability[];
   permissions: Permission[];
   now: number;
@@ -123,6 +127,7 @@ type Desk = {
     pinLon: number | null;
     status: string;
     expires: number | null;
+    extended: number;
     replaces: number | null;
     redirected: number;
     updated: number | null;
@@ -131,6 +136,7 @@ type Desk = {
   events: {
     id: number;
     stay: number;
+    shelter: string | null;
     label: string;
     event: string;
     at: number;
@@ -141,11 +147,7 @@ function Workspace({ role }: { role: number }) {
   const [offline, setOffline] = useState(false);
   const operator = catalog.find((c) => c.operator === role);
   const assigned = data?.sites.find((s) => s.site === operator?.site);
-  const occupants = (status: string) =>
-    data?.rows.reduce(
-      (sum, r) => sum + (r.status === status ? r.size : 0),
-      0,
-    ) ?? 0;
+  const due = data?.rows.filter((r) => r.status === "Held").length ?? 0;
   const [notice, notify] = useState("");
   const [error, warn] = useState("");
   const [busy, lock] = useState(false);
@@ -233,6 +235,10 @@ function Workspace({ role }: { role: number }) {
           notify("New request sent. The receiving operator must approve it.");
         if (action === "verifyRequest")
           notify("Verification requested. Waiting for the shelter operator.");
+        if (action === "capacity")
+          notify("Shelter settings saved. The report time is unchanged.");
+        if (action === "extend")
+          notify("Hold extended by " + holdMs / minute + " minutes.");
         if (action === "report") notify("Availability verified.");
       } else if (submittedSearch === search.current) {
         if (d.receipt?.event === "Conflict") return; // The request row already explains the conflict.
@@ -253,6 +259,57 @@ function Workspace({ role }: { role: number }) {
       lock(false);
     }
   }
+  // Only operators prioritize the next arrival. Preserve the other desks' history order.
+  const queue = operator
+    ? data?.rows.slice().sort((a, b) => {
+        const order = (status: string) =>
+          (
+            ({ Held: 0, Pending: 1, "Checked in": 2 }) as Record<string, number>
+          )[status] ?? 3;
+        return (
+          order(a.status) - order(b.status) ||
+          (a.status === "Held" ? Number(a.expires) - Number(b.expires) : 0) ||
+          b.id - a.id
+        );
+      })
+    : data?.rows;
+  const activity = data && (
+    <section id="activity">
+      <div className="top">
+        <strong>{operator ? "Shelter activity" : "Recent activity"}</strong>
+      </div>
+      {!data.events.length && (
+        <footer>New requests and operator decisions will appear here.</footer>
+      )}
+      <div className="events">
+        {data.events.map((e) => (
+          <div className="row" key={e.id}>
+            <span>
+              {e.shelter ? siteName(e.shelter) : "Desk"}
+              {e.stay ? " #" + e.stay : ""} · {e.label} · {e.event}
+            </span>
+            <small>
+              <Stamp ms={e.at} />
+            </small>
+          </div>
+        ))}
+      </div>
+      {role === 4 && (
+        <footer>
+          <button
+            disabled={disabled}
+            onClick={() =>
+              confirm(
+                "Clear all simulated requests and history, reset the clock and restore the original reports and reopen all shelters at full capacity?",
+              ) && send("reset")
+            }
+          >
+            Reset demo
+          </button>
+        </footer>
+      )}
+    </section>
+  );
   const feedback = (
     <>
       {notice && (
@@ -368,8 +425,8 @@ function Workspace({ role }: { role: number }) {
             <OperatorBanner
               site={assigned}
               now={data.now}
-              held={occupants("Held")}
-              checked={occupants("Checked in")}
+              held={assigned.held ?? 0}
+              checked={assigned.checked ?? 0}
               disabled={disabled}
               verify={() =>
                 send("report", undefined, {
@@ -380,14 +437,23 @@ function Workspace({ role }: { role: number }) {
             />
           ) : null}
           <div className="deskGrid">
-            {role === 4 && (
+            {data.analytics && (
               <div id="reports">
-                <Network sites={data.sites} now={data.now} />
+                <Network
+                  sites={data.sites}
+                  now={data.now}
+                  analytics={data.analytics}
+                />
               </div>
             )}
             <section id="requests" tabIndex={-1}>
               <div className="top">
                 <strong>Stay requests</strong>
+                {operator && (
+                  <span>
+                    {due} {due === 1 ? "group" : "groups"} due
+                  </span>
+                )}
                 <span>
                   {offline ? (
                     "Disconnected"
@@ -399,7 +465,7 @@ function Workspace({ role }: { role: number }) {
                 </span>
               </div>
               {!data.rows.length && <footer>No requests yet.</footer>}
-              {data.rows.map((r) => (
+              {queue?.map((r) => (
                 <div className="row request" key={r.id}>
                   <div>
                     <b>
@@ -418,11 +484,17 @@ function Workspace({ role }: { role: number }) {
                       </small>
                     )}
                     {r.status === "Held" && r.expires !== null && (
-                      <Countdown
-                        expires={r.expires}
-                        now={data.now}
-                        offline={offline}
-                      />
+                      <>
+                        <small className="source">
+                          Arrive by <Stamp ms={r.expires} />
+                          {!!r.extended && " · Extended once"}
+                        </small>
+                        <Countdown
+                          expires={r.expires}
+                          now={data.now}
+                          offline={offline}
+                        />
+                      </>
                     )}
                   </div>
                   <em data-status={r.status}>{r.status}</em>
@@ -440,10 +512,17 @@ function Workspace({ role }: { role: number }) {
                   )}
                   {operator &&
                     assigned &&
-                    r.status === "Pending" &&
-                    needsVerification(assigned.reported, data.now) && (
+                    (r.status === "Pending" ||
+                      (r.status === "Held" && !r.extended)) &&
+                    (!!assigned.closed ||
+                      needsVerification(assigned.reported, data.now)) && (
                       <small className="needReport">
-                        Verify your free places above before approving.
+                        {assigned.closed
+                          ? "Reopen the shelter"
+                          : "Verify your free places above"}{" "}
+                        {r.status === "Held"
+                          ? "before extending this hold."
+                          : "before approving."}
                       </small>
                     )}
                   {(operator || role === 1) && (
@@ -454,6 +533,7 @@ function Workspace({ role }: { role: number }) {
                             disabled={
                               disabled ||
                               !assigned ||
+                              !!assigned.closed ||
                               needsVerification(assigned.reported, data.now)
                             }
                             onClick={() => send("approve", r.id)}
@@ -477,6 +557,20 @@ function Workspace({ role }: { role: number }) {
                           Check in
                         </button>
                       )}
+                      {operator &&
+                        assigned &&
+                        r.status === "Held" &&
+                        !r.extended &&
+                        !assigned.closed &&
+                        !needsVerification(assigned.reported, data.now) && (
+                          <button
+                            className="secondary"
+                            disabled={disabled}
+                            onClick={() => send("extend", r.id)}
+                          >
+                            Extend {holdMs / minute} min
+                          </button>
+                        )}
                       {operator && r.status === "Checked in" && (
                         <button
                           disabled={disabled}
@@ -508,45 +602,32 @@ function Workspace({ role }: { role: number }) {
                 </div>
               ))}
             </section>
-            {operator && <Permissions checks={data.permissions} />}
+            {assigned && (
+              <aside className="settingsColumn">
+                <CapacityEditor
+                  key={assigned.revision}
+                  site={assigned}
+                  disabled={disabled}
+                  save={(capacity, closed) =>
+                    send("capacity", undefined, {
+                      site: assigned.site,
+                      capacity,
+                      closed,
+                      revision: assigned.revision,
+                    })
+                  }
+                />
+                <Permissions checks={data.permissions} />
+              </aside>
+            )}
+            {operator && activity}
           </div>
           {role === 4 && (
             <div className="deskGrid">
               <div id="simulator">
                 <RacePanel />
               </div>
-              <section id="activity">
-                <div className="top">
-                  <strong>Recent activity</strong>
-                </div>
-                {!data.events.length && (
-                  <footer>
-                    New requests and operator decisions will appear here.
-                  </footer>
-                )}
-                <div className="events">
-                  {data.events.map((e) => (
-                    <div className="row" key={e.id}>
-                      {e.stay ? "#" + e.stay : "Desk"} · {e.label} · {e.event}
-                      <small>
-                        <Stamp ms={e.at} />
-                      </small>
-                    </div>
-                  ))}
-                </div>
-                <footer>
-                  <button
-                    disabled={disabled}
-                    onClick={() =>
-                      confirm(
-                        "Clear all simulated requests and history, reset the clock and restore the original reports?",
-                      ) && send("reset")
-                    }
-                  >
-                    Reset demo
-                  </button>
-                </footer>
-              </section>
+              {activity}
             </div>
           )}
         </>

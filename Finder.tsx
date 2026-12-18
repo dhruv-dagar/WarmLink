@@ -148,6 +148,13 @@ export function Finder({
                 {focus.free} of {focus.total} free ·{" "}
                 {focus.family ? "Families welcome" : "Adults only"}
               </div>
+              {!!focus.unavailable && (
+                <small>
+                  {focus.unavailable}{" "}
+                  {focus.unavailable === 1 ? "place" : "places"} unavailable for
+                  maintenance
+                </small>
+              )}
               <small>{ageLabel(focus.reported, now)}</small>
               {!focus.reasons.length && warning(focus.reported, now) && (
                 <small className="reportWarning">
@@ -201,7 +208,9 @@ export function Finder({
                 No verified match for the entire group.{" "}
                 {sites.every((s) => s.total < size)
                   ? "The group exceeds the total capacity of every shelter."
-                  : "Ask an operator to check availability."}
+                  : sites.every((s) => s.closed)
+                    ? "All shelters are temporarily closed."
+                    : "Ask an operator to check availability."}
               </div>
             )
           )}
@@ -224,7 +233,9 @@ export function Finder({
               <span>
                 <b>{m.site}</b> · {m.free} free
                 <small>
-                  {m.asked && m.reasons.length === 1
+                  {m.asked &&
+                  m.reasons.includes("Verification required") &&
+                  m.reasons.length === 1
                     ? "Verification requested"
                     : m.reasons.join(" · ") ||
                       (m === eligible[0] ? "Recommended" : "Alternative")}

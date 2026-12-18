@@ -28,13 +28,19 @@ Open [127.0.0.1:5173](http://127.0.0.1:5173) in Windows. Keep the terminal open.
 | `npm run dev` | Rebuilds and starts the persistent app after edits |
 | `npm run benchmark` | Races two independent SQLite connections 100 times and checks the last winning receipt |
 
-**Reset demo** in Coordinator deletes simulated stays and activity on the current desk, resets its clock and reseeds reports. This affects every connected tab. Retry receipts survive a reset. Use `npm run demo` to try the walkthrough without opening any saved database.
+**Reset demo** in Coordinator deletes simulated stays and activity on the current desk, resets its clock, reopens shelters at full capacity and reseeds reports. This affects every connected tab. Retry receipts survive a reset. Use `npm run demo` to try the walkthrough without opening any saved database.
 
 ## Explore Delhi
 
 With fresh reports, search **Dwarka** for four people to find Amaltas. Choose **All Delhi** and tap inside the outline, or drag the blue starting point. The nearest eligible shelter changes with the start, group size, family preference and available places. Search runs offline across 49 named places. The 12 fictional shelters include six central sites and six outer sites.
 
 The list ranks eligible options by straight-line distance. For the selected shelter, the demo estimates walking distance as 1.3 times that distance and time at 4 km/h, rounded up to whole minutes. A warning appears when the estimate exceeds a 15-minute hold. Actual streets, crossings and walking conditions can change the journey considerably.
+
+## Manage a shelter
+
+Choose **Yamuna operator**. In **Shelter settings**, reduce operating capacity from five to three to mark two places unavailable for maintenance. Existing holds and check-ins set the minimum. A temporary closure stops new requests, approvals and extensions while preserving the arrival and checkout of existing groups. Reopening restores the configured capacity. Always check the report age separately.
+
+The operator desk sorts held groups by arrival deadline. An assigned operator may extend a live hold once by 15 minutes if the shelter is open and verified. Check **Shelter activity** for local changes or **Coordinator** for network totals and recent decisions. [Try the operator walkthrough](docs/walkthrough.md#operator-controls).
 
 ## Try the two-family scenario
 
@@ -65,11 +71,11 @@ flowchart TB
   Workers --> Sim[("Separate temporary SQLite file")]
 ```
 
-**Who can approve?** [The Cedar policy](confirm.cedar) matches an operator to the requested shelter. The server builds the principal from the selected demo actor. [Storage](storage.ts) enforces permissions during a write. The panel is an explanation of that decision. Volunteer and coordinator actions have their own checks in the server code.
+**Who can approve?** [The Cedar policy](confirm.cedar) matches an operator to the requested shelter. The server builds the principal from the selected demo actor. [Storage](storage.ts) enforces permissions during a write. The panel is an explanation of that decision. Cedar also checks capacity edits, closure, extensions, local activity, coordinator analytics and the race simulator. Server code checks volunteer actions, reset and the demo clock.
 
-**Can the whole group fit?** [Matching](matching.ts) ranks suitable sites by straight-line distance, breaking ties by site name. Fresh reports must be less than 60 minutes old. [SQLite](storage.ts) serializes writers with `BEGIN IMMEDIATE`. Free capacity equals total places minus the sizes of held and checked-in groups. A pending request reserves nothing.
+**Can the whole group fit?** [Matching](matching.ts) ranks suitable sites by straight-line distance, breaking ties by site name. Fresh reports must be less than 60 minutes old. [SQLite](storage.ts) serializes writers with `BEGIN IMMEDIATE`. Open shelters report physical capacity minus maintenance, held and checked-in places. Closed shelters offer zero places. A pending request reserves nothing.
 
-**What if a volunteer retries or the family arrives late?** The decision, history entry and retry receipt commit together. The same actor and operation key return the original outcome. A [server-side clock](clock.ts) expires holds after 15 minutes on startup, on reads, before decisions and periodically. Check-in before expiry keeps the places occupied until checkout.
+**What if a volunteer retries or the family arrives late?** The decision, history entry and retry receipt commit together. The same actor and operation key return the original outcome. A [server-side clock](clock.ts) checks expiry on startup, on reads, before decisions and periodically. The initial 15-minute deadline can be extended once. Check-in before expiry keeps the places occupied until checkout.
 
 ## Limits of this prototype
 

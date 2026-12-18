@@ -59,6 +59,19 @@ When Yamuna has five free places and a fresh report, submit two separate request
 3. Request a stay at Peepal. Approve as its operator. Six of ten places remain, including after check-in. Inspect the Coordinator activity log.
 4. Choose India Gate for four people. Toggle family accommodation to exclude the adults-only Gulmohar shelter. Try 13 people to see the no-match state.
 
+## Operator controls
+
+Start a fresh temporary desk. Open Volunteer, Yamuna operator and Coordinator in separate tabs.
+
+1. As Volunteer, select Delhi Gate, four people and family accommodation. Yamuna should be first. As Yamuna operator, set **Operating capacity** to 3 and save. Two bed symbols change to wrenches. Ridge becomes the recommended option after the next poll.
+2. Restore capacity to 5. Request Yamuna as Volunteer and approve as Yamuna operator. Try setting capacity to 3 again. The four held places are protected. Set it to 4 instead.
+3. Select **Extend 15 min**. The original arrival deadline moves forward 15 minutes. The button disappears. The Coordinator can advance the demo clock by 15 minutes and the hold should remain active if you began promptly.
+4. Check **Temporarily close shelter** and select **Close shelter**. New requests, approvals and extensions stop. A pending request can still be declined or cancelled. Existing holds keep their deadlines. Check in and then check out the held group. While closed, the shelter should still offer zero places.
+5. Clear the checkbox and select **Reopen shelter**. Expect four free places and one unavailable. Check **Shelter activity** and the coordinator totals. The Ridge operator should see none of Yamuna’s activity.
+6. Advance the demo clock by 60 minutes. Closing and reopening a shelter leaves the report stale. Use **Verify 4 free** to make Yamuna eligible again. **Reset demo** restores the original capacity and timestamps relative to the reset clock.
+
+Capacity changes use a revision number. When two operators submit edits against the same revision, the second write fails and the desk refreshes. Review the latest settings before retrying. The server rechecks occupied and held places inside the same write transaction.
+
 ## Consistency and retries
 
 - `BEGIN IMMEDIATE` acquires the SQLite write lock before the capacity check. The hold, activity entry and retry receipt commit together. Free places derive from held and checked-in stays. An injected database failure in the test suite verifies rollback.
