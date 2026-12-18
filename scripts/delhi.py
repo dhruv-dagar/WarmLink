@@ -5,13 +5,21 @@ from pathlib import Path
 from collections import defaultdict
 import json
 import osmium
-from shapely import wkb, box, get_parts, LineString
+from shapely import wkb, get_parts, LineString, prepare
 
-west, south, east, north = 77.09, 28.54, 77.35, 28.73
-window = box(west, south, east, north)
-centre = box(77.148, 28.59, 77.29, 28.68)
-layers = defaultdict(list)
+# Use the actual NCT boundary. Smaller New Delhi extracts can omit entire districts.
 factory = osmium.geom.WKBFactory()
+boundary = None
+for area in osmium.FileProcessor(sys.argv[1]).with_areas().with_filter(
+        osmium.filter.EntityFilter(osmium.osm.AREA)):
+    if area.tags.get('ISO3166-2') == 'IN-DL' and area.tags.get('boundary') == 'administrative':
+        boundary = wkb.loads(factory.create_multipolygon(area), hex=True)
+        break
+if boundary is None or not boundary.is_valid:
+    raise ValueError("Missing or incomplete Delhi NCT boundary")
+west, south, east, north = boundary.bounds
+prepare(boundary)
+layers = defaultdict(list)
 
 
 def mercator(lat):
@@ -19,9 +27,10 @@ def mercator(lat):
 
 
 def add(key, geometry, epsilon):
-    if not geometry.intersects(window):
+    if not boundary.intersects(geometry):
         return
-    clipped = geometry.intersection(window).simplify(epsilon)
+    inside = geometry if boundary.covers(geometry) else geometry.intersection(boundary)
+    clipped = inside.simplify(epsilon)
     for part in get_parts(clipped):
         closed = part.geom_type == 'Polygon'
         if closed:
@@ -64,7 +73,7 @@ class Delhi(osmium.SimpleHandler):
         if len(points) < 2:
             return
         line = LineString(points)
-        if key == 'lane' and (line.length < .0025 or not centre.intersects(line)):
+        if key == 'lane' and line.length < .0025:
             return
         if key == 'rail' and w.tags.get('service'):
             return
@@ -84,6 +93,7 @@ class Delhi(osmium.SimpleHandler):
             add(key, shape, .00016)
 
 
+add("outline", boundary, .00018)
 Delhi().apply_file(sys.argv[1], locations=True)
 data = dict(bounds=[[south, west], [north, east]],
             height=round((mercator(north) - mercator(south)) * 10000),

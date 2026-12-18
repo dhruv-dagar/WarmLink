@@ -303,3 +303,33 @@ test("desk shows the latest decision time, actor and conflict to the correct rol
   assert.equal(expired.updatedBy, "System");
   assert.equal(expired.updated, expired.expires);
 });
+
+import delhi from "./delhi.json" with { type: "json" };
+
+test("offline map fits the NCT boundary and includes roads in outer Delhi", () => {
+  const [[south, west], [north, east]] = delhi.bounds;
+  assert.ok(south < 28.41 && north > 28.88 && west < 76.84 && east > 77.34);
+  assert.match(delhi.outline, /^M.+Z$/);
+  // Each absolute M starts a new road segment in the projected SVG.
+  const roads = Array.from(
+    (delhi.main + delhi.road + delhi.lane).matchAll(/M(\d+) (\d+)/g),
+    ([, x, y]) => [Number(x), Number(y)],
+  );
+  const mercator = (lat: number) => Math.asinh(Math.tan((lat * Math.PI) / 180));
+  for (const [area, lat, lon] of [
+    ["Narela", 28.8426, 77.0918],
+    ["Mundhela Kalan", 28.6118, 76.8953],
+    ["Dwarka", 28.6007, 77.0429],
+    ["Asola", 28.4531, 77.1848],
+    ["Shahdara", 28.6773, 77.2903],
+  ] as const) {
+    const x = (delhi.width * (lon - west)) / (east - west);
+    const y =
+      (delhi.height * (mercator(north) - mercator(lat))) /
+      (mercator(north) - mercator(south));
+    assert.ok(
+      roads.some(([a, b]) => Math.hypot(a - x, b - y) < 120),
+      "No roads near " + area,
+    );
+  }
+});

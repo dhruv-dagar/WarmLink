@@ -29,11 +29,11 @@ Try the same flow at phone width. The operator sees the assigned shelter's repor
 
 ### Map checks
 
-1. Drag or swipe across central Delhi. Zoom using the wheel, pinch or the plus and minus buttons. Focus the map and use the arrow keys. Wait for a desk poll and confirm your view stays put.
+1. Choose **All Delhi** to see the Delhi NCT outline. The numbered circle groups the six central shelters. Zoom into Narela in the north, Najafgarh in the west, Asola in the south or Shahdara in the east. Tap the circle or use **Show all shelters** to return. Drag or swipe to pan. Zoom using the wheel, pinch or the plus and minus buttons. Focus the map and use the arrow keys. Wait for a desk poll and confirm your view stays put.
 2. Select a numbered pin and check the corresponding list entry. Select a distant list entry at high zoom and check that the map brings the pin into view. Use **Show all shelters** to fit the six pins again. Try **Expand map** and **Shrink map**.
 3. Resize to phone width and check that all six pins fit after selecting **Show all shelters**. Map movement changes the view only. Distances and matches still start at the chosen landmark.
 
-The offline extract covers central Delhi and its surroundings. It omits minor features and uses approximate neighbourhood labels. It cannot provide directions or real shelter information.
+The offline map covers the full National Capital Territory of Delhi. Hatching marks land outside the NCT. The six fictional shelters and the three starting landmarks remain in central Delhi. It omits minor features and uses approximate neighbourhood labels. It cannot provide directions or real shelter information.
 
 ## Try expiry and recovery
 
@@ -91,7 +91,7 @@ When Yamuna has five free places and a fresh report, submit two separate request
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The derived database [delhi.json](delhi.json) is distributed under ODbL 1.0. The six fictional shelter fixtures are maintained separately.
 
-The source was the [BBBike New Delhi extract](https://download.bbbike.org/osm/bbbike/NewDelhi/) downloaded on 18 December 2026. The optional generator clips, simplifies and projects selected ways and polygons into local SVG paths. To refresh it, use a separate Python environment with osmium 4.4.0 and shapely 2.2.0, download NewDelhi.osm.pbf, then run `python scripts/delhi.py /path/to/NewDelhi.osm.pbf` from the repository root. Normal installs use the included data.
+The source is the [OpenStreetMap France Delhi NCT extract](https://download.openstreetmap.fr/extracts/asia/india/national_capital_territory_of_delhi-latest.osm.pbf) with a replication timestamp of 2026-12-17 00:26 UTC. The optional generator reads the IN-DL administrative boundary, clips features to it and projects simplified SVG paths. To refresh it, use a separate Python environment with osmium 4.4.0 and shapely 2.2.0, save the linked file as nct.osm.pbf and run `python scripts/delhi.py /path/to/nct.osm.pbf` from the repository root. Normal installs use the included data.
 
 ## Credits
 

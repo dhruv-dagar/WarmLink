@@ -8,7 +8,7 @@
 .canvas.leaflet-container {
   position: absolute;
   inset: 0;
-  background: var(--land);
+  background: repeating-linear-gradient(135deg, #f6ecda 0 5px, #f1e4ce 5px 6px);
   font: inherit;
   outline-offset: -4px;
 }
@@ -87,9 +87,6 @@
 .waterName span {
   transform: translate(-50%, -50%) rotate(76deg);
   letter-spacing: 0.32em;
-}
-.city[data-detail="far"] .district:nth-child(even) {
-  display: none;
 }
 .city[data-detail="near"] .district span {
   font-size: 12px;
@@ -304,4 +301,55 @@
     width: 40px;
     height: 40px;
   }
+}
+
+.geo-land {
+  fill: var(--land);
+}
+.geo-outline {
+  stroke: var(--red);
+  stroke-width: 1.5;
+}
+.district[hidden],
+.city[data-detail="city"]
+  :is(.geo-lane, .geo-rail, .geo-casing, .userDot, .leaflet-overlay-pane) {
+  display: none;
+}
+.city[data-detail="city"] .geo-main {
+  stroke-width: 1.25;
+  stroke: #d49768;
+}
+.city[data-detail="city"] .geo-river {
+  stroke-width: 3;
+}
+.city[data-detail="city"] .geo-road {
+  stroke-width: 0.8;
+}
+.city .cluster {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2px solid white;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 0 0 0 5px #aa383540;
+}
+.city .mapLabel {
+  padding-block: 0;
+  padding-right: 0;
+}
+.mapLabel .extent {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: inherit;
+  padding: 0 12px;
+  min-height: 38px;
+  border-radius: 0 8px 8px 0;
 }
