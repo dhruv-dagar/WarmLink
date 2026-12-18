@@ -310,7 +310,11 @@ export function CityMap({
               type="button"
               className="cluster"
               aria-label={`Zoom to ${matches.length} shelters`}
-              onClick={fit}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                fit();
+              }}
             >
               {matches.length}
             </button>,
@@ -333,7 +337,12 @@ export function CityMap({
                       animate: false,
                     });
                 }}
-                onClick={() => pick(m.site)}
+                onDoubleClick={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  // Leaflet treats fast taps on different pins as a map double-tap.
+                  e.stopPropagation();
+                  pick(m.site);
+                }}
               >
                 <span>{m.number}</span>
                 {m.site === focus.site && (
