@@ -1,0 +1,66 @@
+.timeControls {
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.timeControls small,
+.source {
+  display: block;
+  color: #506676;
+  max-width: 310px;
+  margin-top: 5px;
+}
+.timeControls button {
+  padding: 10px 12px;
+}
+.offset,
+.timer,
+.reportWarning,
+.offline {
+  display: block;
+  font-weight: 650;
+  color: #865314;
+  font-size: 14px;
+  margin: 6px 0;
+}
+.offset,
+.offline {
+  background: #fff0d5;
+  border-radius: 10px;
+  padding: 10px 15px;
+  margin: 16px 0;
+}
+.offline {
+  position: sticky;
+  top: 4px;
+  z-index: 4;
+}
+.timer {
+  font-variant-numeric: tabular-nums;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nextOption button {
+  display: block;
+  margin-top: 10px;
+}
+button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+@media (max-width: 480px) {
+  .row {
+    gap: 8px;
+  }
+  .timeControls .controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+}

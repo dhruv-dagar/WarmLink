@@ -66,8 +66,23 @@ export type Availability = {
   free: number;
   total: number;
   reported: number | null;
+  asked?: number | null;
 };
 export const freshnessMinutes = 60;
+
+export function needsVerification(reported: number | null, now: number) {
+  return (
+    reported === null ||
+    !Number.isFinite(reported) ||
+    reported > now ||
+    now - reported >= freshnessMinutes * 60000
+  );
+}
+export function warning(reported: number | null, now: number) {
+  if (needsVerification(reported, now)) return "Verification required";
+  const left = Math.ceil(freshnessMinutes - (now - reported!) / 60000);
+  return left <= 10 ? "Report expires in " + left + " min" : "";
+}
 
 export function distance(a: Point, b: Point) {
   const rad = Math.PI / 180;
@@ -99,13 +114,7 @@ export function exclusions(
     reasons.push("Invalid group size");
   else if (s.free < size) reasons.push("Insufficient capacity");
   if (family && !info?.family) reasons.push("No family accommodation");
-  if (
-    s.reported === null ||
-    !Number.isFinite(s.reported) ||
-    s.reported > now ||
-    now - s.reported >= freshnessMinutes * 60000
-  )
-    reasons.push("Verification required");
+  if (needsVerification(s.reported, now)) reasons.push("Verification required");
   return reasons;
 }
 export function rank(
