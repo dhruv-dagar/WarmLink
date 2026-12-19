@@ -551,6 +551,7 @@ test("verified free excludes closures and stale reports, occupancy counts protec
   assert.equal(result.unverified, 2);
   assert.equal(result.operating, 17);
   assert.equal(result.occupancy, 12);
+  assert.equal(result.held, 4);
   assert.deepEqual(
     result.alerts.map((a) => a.target),
     ["report-neem", "report-peepal"],

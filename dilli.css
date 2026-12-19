@@ -912,3 +912,55 @@ nav {
 .networkTotals b {
   font-size: 16px;
 }
+
+/* Keep the inset ring visible on both the paper and wine backgrounds. */
+:is(button, select, input, a, [tabindex]):focus-visible {
+  outline: 3px solid #125699;
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 5px white;
+}
+.skip:focus-visible {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 2000;
+}
+.marker:focus-visible span::before {
+  outline: 3px solid #125699;
+  box-shadow: 0 0 0 5px white;
+}
+.filters input[aria-invalid="true"] {
+  border-color: var(--red);
+  background: #ffead9;
+}
+.detail .facts .walk + .reportWarning {
+  padding: 8px 10px;
+  margin-block: 7px 12px;
+  background: #ffedce;
+  border-left: 3px solid var(--accent);
+  line-height: 1.45;
+}
+.timer,
+.networkTotals,
+.readings strong,
+.trendPlot {
+  font-variant-numeric: tabular-nums;
+}
+@media (pointer: coarse) {
+  .coordinator .timeControls button,
+  .commandNav button,
+  .intervals button,
+  .tools button,
+  .placeList [role="option"] {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

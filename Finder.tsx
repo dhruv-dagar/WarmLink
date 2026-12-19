@@ -77,6 +77,8 @@ export function Finder({
           <input
             type="number"
             min="1"
+            aria-invalid={!valid}
+            aria-describedby={valid ? undefined : "group-error"}
             required
             value={count}
             onChange={(e) => {
@@ -101,6 +103,9 @@ export function Finder({
         Tap inside Delhi or drag the blue dot to change your start. Use
         fictional locations only.
       </p>
+      <a href="#selected-shelter" className="skip">
+        Skip map to shelter details
+      </a>
       <div className="finder">
         <section className="mapPanel">
           <React.Suspense
@@ -122,7 +127,12 @@ export function Finder({
             <span>Eligible</span>
             <span>Excluded</span>
           </div>
-          <div className="detail" aria-live="polite">
+          <div
+            className="detail"
+            id="selected-shelter"
+            tabIndex={-1}
+            aria-live="polite"
+          >
             <div className="facts">
               <div className="sub">
                 {focus === eligible[0]
@@ -141,7 +151,8 @@ export function Finder({
               </div>
               {walk.minutes > holdMs / minute && !focus.reasons.length && (
                 <small className="reportWarning">
-                  May exceed the {holdMs / minute}-minute hold.
+                  The estimated walk exceeds the {holdMs / minute}-minute hold.
+                  Ask the operator about an extension.
                 </small>
               )}
               <div>
@@ -201,7 +212,9 @@ export function Finder({
             </span>
           </div>
           {!valid ? (
-            <div role="alert">Enter a positive whole group size.</div>
+            <div id="group-error" role="alert">
+              Enter a positive whole group size.
+            </div>
           ) : (
             !eligible.length && (
               <div role="status">
@@ -219,12 +232,12 @@ export function Finder({
               key={m.site}
               className="option"
               aria-pressed={m === focus}
-              onClick={() => {
+              onClick={(e) => {
                 pick(m.site);
-                if (window.innerWidth < 1050)
-                  document
-                    .querySelector(".detail")
-                    ?.scrollIntoView({ block: "center" });
+                const detail = document.getElementById("selected-shelter");
+                if (e.detail === 0) detail?.focus({ preventScroll: true });
+                if (e.detail === 0 || window.innerWidth < 1050)
+                  detail?.scrollIntoView({ block: "center" });
               }}
             >
               <span className={m.reasons.length ? "badge blocked" : "badge"}>

@@ -29,7 +29,9 @@ export function StartSearch({
   }, [item, open]);
   function select(id: number) {
     choose(id);
-    input.current?.blur();
+    edit(null);
+    // Keep keyboard focus so Tab continues to group size.
+    input.current?.select();
   }
   return (
     <div className="locationField">
@@ -56,13 +58,31 @@ export function StartSearch({
             edit("");
             setActive(0);
           }}
+          onClick={() => {
+            if (!open) {
+              edit("");
+              setActive(0);
+            }
+          }}
           onBlur={() => edit(null)}
           onChange={(e) => {
             edit(e.target.value);
             setActive(0);
           }}
           onKeyDown={(e) => {
-            if (e.key === "Escape") e.currentTarget.blur();
+            if (e.key === "Escape") {
+              e.preventDefault();
+              edit(null);
+              return;
+            }
+            if (!open) {
+              if (["ArrowDown", "ArrowUp", "Enter"].includes(e.key)) {
+                e.preventDefault();
+                edit("");
+                setActive(e.key === "ArrowUp" ? choices.length - 1 : 0);
+              }
+              return;
+            }
             if (e.key === "Enter" && item) {
               e.preventDefault();
               select(item.id);
@@ -100,7 +120,9 @@ export function StartSearch({
               </div>
             ))}
           {open && !item && (
-            <div role="status">No match. Tap inside Delhi on the map.</div>
+            <div role="option" aria-disabled="true" aria-selected="false">
+              No match. Try another place or tap the map.
+            </div>
           )}
         </div>
       </div>

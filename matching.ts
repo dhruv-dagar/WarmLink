@@ -122,6 +122,9 @@ export const catalog = [
     age: 11,
   },
 ];
+export function siteName(site: string) {
+  return site.charAt(0).toUpperCase() + site.slice(1);
+}
 export type Availability = {
   site: string;
   free: number;

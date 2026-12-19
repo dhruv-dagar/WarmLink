@@ -17,6 +17,20 @@ import {
 } from "./storage.ts";
 export { openDb, canConfirm, change } from "./storage.ts";
 import { raceEndpoint } from "./race.ts";
+// Honour explicit refusals and fall back to the original file for older clients.
+export function acceptsGzip(header = "") {
+  return header.split(",").some((value) => {
+    const [coding, quality] = value
+      .toLowerCase()
+      .split(";")
+      .map((s) => s.trim());
+    if (coding !== "gzip") return false;
+    if (quality === undefined) return true;
+    const q = Number(quality.replace(/^q\s*=\s*/, ""));
+    return q > 0 && q <= 1;
+  });
+}
+
 export function app(db: DatabaseSync) {
   const race = raceEndpoint((id) => permitted(db, id, "runSimulation"));
   const server = createServer(async (req, res) => {
@@ -54,9 +68,29 @@ export function app(db: DatabaseSync) {
             : file.endsWith(".css")
               ? "text/css"
               : "text/html";
+        let path = "dist" + file;
+        // Only Vite fingerprinted assets are immutable. HTML and API results
+        // keep the default no-store policy across builds and demo role changes.
+        if (file.startsWith("/assets/")) {
+          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          if (!file.endsWith(".woff2")) {
+            res.setHeader("Vary", "Accept-Encoding");
+            if (
+              acceptsGzip(req.headers["accept-encoding"]) &&
+              existsSync(path + ".gz")
+            ) {
+              path += ".gz";
+              res.setHeader("Content-Encoding", "gzip");
+            }
+          }
+        }
+        const bytes = readFileSync(path);
         res
-          .writeHead(200, { "Content-Type": type + "; charset=utf-8" })
-          .end(readFileSync("dist" + file));
+          .writeHead(200, {
+            "Content-Type": type,
+            "Content-Length": bytes.length,
+          })
+          .end(bytes);
       } else res.writeHead(404).end();
     } catch (error) {
       console.error(error);

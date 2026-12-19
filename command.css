@@ -225,7 +225,6 @@
 }
 .alertList b {
   display: block;
-  text-transform: capitalize;
 }
 .alertList small {
   display: block;

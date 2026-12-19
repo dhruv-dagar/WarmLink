@@ -1,18 +1,24 @@
 # WarmLink · Delhi winter shelter network
 
-Two families of four ask for the last five places at Yamuna. The operator approves both requests. **One family gets a temporary hold, one sees an alternative, and one place stays free.** WarmLink lets a volunteer, shelter operator and coordinator see the same decision from their own desks.
+Two families of four ask for the last five places at Yamuna. The operator tries to approve both requests. **One family gets a temporary hold, one sees an alternative, and one place stays free.** WarmLink lets a volunteer, shelter operator and coordinator see the same decision from their own desks.
 
 **Winter Hacks 2026 · Single-host simulation.** All shelters, reports and identities are fictional. No real beds are reserved. Use synthetic examples only.
 
-[Walkthrough](docs/walkthrough.md) · [Test evidence](docs/verification.md) · [Cedar policy](confirm.cedar) · [Map credits](#map-data-and-attribution)
+![Volunteer view of Delhi Gate and nearby shelters. Yamuna has room for the family, but the estimated walk exceeds the hold.](docs/images/map.webp)
+
+**Try it locally** · [Setup](#run-on-windows-with-wsl) · [Two-family demo](#try-the-two-family-scenario) · [Architecture](#architecture) · [Walkthrough](docs/walkthrough.md) · [Test evidence](docs/verification.md) · [Cedar policy](confirm.cedar) · [Map credits](#map-data-and-attribution)
+
+[AWS Cedar](https://github.com/cedar-policy/cedar) decides who may approve a request. SQLite makes each approval check the places still free when it gets its turn to write. In [100 local races](docs/stage-8-benchmark.json), each pair of competing approvals produced one hold and one conflict. No round overbooked the shelter.
 
 ## Run on Windows with WSL
 
 Use Ubuntu in WSL with Git, Node **24.21.0** and npm **11.19.0**. Check with `node --version` and `npm --version`. The project uses Node's built-in SQLite and TypeScript support. No Docker, AWS account, API keys or cloud services are required. Internet access is needed for the initial clone and dependency install.
 
-From the root of a fresh checkout in the WSL Linux filesystem, run
+These commands also work on Linux. If you already have a checkout, start with the install step in its root directory.
 
 ```sh
+git clone https://github.com/dhruv-dagar/WarmLink.git
+cd WarmLink
 npm ci --no-audit --no-fund
 npm run check
 npm run demo
@@ -30,6 +36,18 @@ Open [127.0.0.1:5173](http://127.0.0.1:5173) in Windows. Keep the terminal open.
 
 **Reset demo** in Coordinator deletes simulated stays and activity on the current desk, resets its clock, reopens shelters at full capacity and reseeds reports. This affects every connected tab. Retry receipts survive a reset. Use `npm run demo` to try the walkthrough without opening any saved database.
 
+## Try the two-family scenario
+
+1. In **Volunteer**, choose Delhi Gate and group size 4. Select **Family accommodation**. Lotus has only two places and Peepal needs verification. Request Yamuna twice, once per family. Both requests are pending. All five places are still free.
+2. Open another tab as **Yamuna operator**. The access panel shows that Cedar allows this operator to approve at Yamuna and denies the same action at Ridge. Approve both requests. Check for one **Held**, one **Conflict** and **1 of 5** free.
+3. Back in **Volunteer**, choose **Request Ridge for 4** on the conflict. Ridge has eight places free until its own operator approves the new request.
+4. In **Coordinator**, advance the clock by **+15 min**. The Yamuna hold expires. Five places are free again. Reload twice to check that the count stays at five.
+5. Open **Simulation Lab**. Choose **Test 100 rounds** and then **Replay winning approval**. The race uses its own temporary database. The ordinary queue stays intact.
+
+The two clicks in the desk show the workflow. The simulator releases two workers together to test concurrent decisions. [More scenarios](docs/walkthrough.md) cover arrival, checkout, verification, map controls and interrupted requests.
+
+![The Yamuna operator sees a hold for four places and a capacity conflict for the second family.](docs/images/operator.webp)
+
 ## Explore Delhi
 
 With fresh reports, search **Dwarka** for four people to find Amaltas. Choose **All Delhi** and tap inside the outline, or drag the blue starting point. The nearest eligible shelter changes with the start, group size, family preference and available places. Search runs offline across 49 named places. The 12 fictional shelters include six central sites and six outer sites.
@@ -46,15 +64,18 @@ The operator desk sorts held groups by arrival deadline. An assigned operator ma
 
 **Overview** shows which shelters can accept a group and which requests need attention. Choose a heatmap tile to jump to its report, or follow an alert to the specific request. The chart counts places requested and allocated in six intervals on the Delhi clock. **Simulation Lab** runs the two-worker race separately from the shared desk. [Check the figures](docs/walkthrough.md#coordinator-command-centre).
 
-## Try the two-family scenario
+![Coordinator view with free places, a five-minute alert and eight places requested against four allocated.](docs/images/overview.webp)
 
-1. In **Volunteer**, keep Delhi Gate and group size 4. Select **Family accommodation**. Lotus has only two places and Peepal needs verification. Request Yamuna twice, once per family. Both requests are pending. All five places are still free.
-2. Open another tab as **Yamuna operator**. Cedar allows Yamuna and denies Ridge. Approve both requests. Check for one **Held**, one **Conflict** and **1 of 5** free.
-3. Back in **Volunteer**, choose **Request Ridge for 4** on the conflict. Ridge has eight places free until its own operator approves the new request.
-4. In **Coordinator**, advance the clock by **+15 min**. The Yamuna hold expires. Five places are free again. Reload twice to check that the count stays at five.
-5. Open **Simulation Lab**. Choose **Test 100 rounds** and then **Replay winning approval**. The race uses its own temporary database. The ordinary queue stays intact.
+A hold reduces availability immediately. Occupancy measures people who have checked in. In the example, **58 places are verified free** and **four are held**. Occupancy is still **0%**. The **8 requested** and **4 allocated** figures count events during the displayed time window, so expiry does not erase them.
 
-The two clicks in the desk show the workflow. The simulator releases two workers together to test concurrent decisions. [More scenarios](docs/walkthrough.md) cover arrival, checkout, verification, map controls and interrupted requests.
+<details>
+<summary>See the 100-round Simulation Lab result</summary>
+
+![Each of 100 rounds produced one hold and one conflict. The last round left one place free.](docs/images/simulator.webp)
+
+The screenshot and [command-line benchmark](docs/stage-8-benchmark.json) show separate runs. Timing varies by run and machine.
+
+</details>
 
 ## Architecture
 
@@ -80,6 +101,26 @@ flowchart TB
 **Can the whole group fit?** [Matching](matching.ts) ranks suitable sites by straight-line distance, breaking ties by site name. Fresh reports must be less than 60 minutes old. [SQLite](storage.ts) serializes writers with `BEGIN IMMEDIATE`. Open shelters report physical capacity minus maintenance, held and checked-in places. Closed shelters offer zero places. A pending request reserves nothing.
 
 **What if a volunteer retries or the family arrives late?** The decision, history entry and retry receipt commit together. The same actor and operation key return the original outcome. A [server-side clock](clock.ts) checks expiry on startup, on reads, before decisions and periodically. The initial 15-minute deadline can be extended once. Check-in before expiry keeps the places occupied until checkout.
+
+### Two approvals and a retry
+
+Both workers use the same decision code as the operator desk. The first writer can be either family. This example assumes two valid, pending requests for four places, a fresh report and five free places.
+
+```mermaid
+sequenceDiagram
+  participant A as Operator session A
+  participant D as SQLite
+  participant B as Operator session B
+  A->>D: Begin immediate transaction
+  B->>D: Wait for the write lock
+  Note over A,D: Expire due holds, check receipt and Cedar permission
+  A->>D: Five free. Commit hold, history and receipt
+  D-->>B: Acquire lock after A commits
+  Note over D,B: Repeat checks against the new state
+  B->>D: One free. Commit conflict, history and receipt
+  A->>D: Retry with the same actor, key and request
+  D-->>A: Original receipt. One place still free
+```
 
 ## Limits of this prototype
 
