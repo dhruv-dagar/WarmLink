@@ -9,7 +9,14 @@ import { type DatabaseSync } from "node:sqlite";
 import { openDb, change, inventory } from "./storage.ts";
 import { holdMs, clock, sweep, minute } from "./clock.ts";
 import { warning } from "./matching.ts";
-import { app } from "./app.ts";
+import {
+  firstBucket,
+  overview,
+  series,
+  heat,
+  type TrendPoint,
+} from "./overview.ts";
+import { app, demandHistory } from "./app.ts";
 
 function file(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), "warmlink-recovery-"));
@@ -455,6 +462,8 @@ test("shelter activity excludes other sites and network totals are coordinator-o
     ).json();
   const operator = await read(2);
   assert.equal(operator.analytics, undefined);
+  assert.equal(operator.trends, undefined);
+  assert.equal((await read(1)).trends, undefined);
   assert.deepEqual(
     operator.events.map((e: { shelter: string }) => e.shelter),
     ["yamuna", "yamuna", "yamuna"],
@@ -469,6 +478,10 @@ test("shelter activity excludes other sites and network totals are coordinator-o
     closed: 1,
   });
   assert.equal(network.events.length, 4);
+  assert.equal(
+    network.trends.reduce((sum: number, p: TrendPoint) => sum + p.allocated, 0),
+    4,
+  );
 });
 
 test("competing edits from two sessions cannot overwrite a newer capacity revision", async (t) => {
@@ -504,4 +517,161 @@ test("a maintenance reduction racing an approval never removes committed places"
     Number(state.free) + Number(state.unavailable) + Number(state.held),
     5,
   );
+});
+
+test("verified free excludes closures and stale reports, occupancy counts protected check-ins", () => {
+  const now = Date.now();
+  const site = { site: "yamuna", free: 1, total: 5, reported: now, held: 4 };
+  const result = overview(
+    [
+      site,
+      {
+        ...site,
+        site: "ridge",
+        free: 0,
+        closed: 1,
+        checked: 2,
+        held: 0,
+        unavailable: 3,
+      },
+      {
+        ...site,
+        site: "peepal",
+        free: 5,
+        held: 0,
+        reported: now - 60 * minute,
+      },
+      { ...site, site: "neem", free: 5, held: 0, reported: null, asked: now },
+    ],
+    [],
+    now,
+  );
+  assert.equal(result.free, 1);
+  assert.equal(result.verified, 1);
+  assert.equal(result.unverified, 2);
+  assert.equal(result.operating, 17);
+  assert.equal(result.occupancy, 12);
+  assert.deepEqual(
+    result.alerts.map((a) => a.target),
+    ["report-neem", "report-peepal"],
+  );
+  assert.equal(
+    overview([{ ...site, held: 0, free: 0, unavailable: 5 }], [], now)
+      .occupancy,
+    null,
+  );
+});
+
+test("heatmap uses operating capacity and gives closure and verification precedence", () => {
+  const now = Date.now();
+  const site = {
+    site: "ridge",
+    total: 8,
+    unavailable: 2,
+    free: 3,
+    reported: now,
+  };
+  assert.equal(heat(site, now), "open");
+  assert.equal(heat({ ...site, free: 2 }, now), "limited");
+  assert.equal(heat({ ...site, free: 0 }, now), "full");
+  assert.equal(heat({ ...site, free: 0, reported: null }, now), "unverified");
+  assert.equal(heat({ ...site, reported: null, closed: 1 }, now), "closed");
+});
+
+test("urgent holds come first by deadline, resolved conflicts and cancellations drop out", () => {
+  const now = Date.now();
+  const row = {
+    site: "yamuna",
+    size: 4,
+    status: "Held",
+    redirected: 0,
+    expires: now + 5 * minute,
+  };
+  const result = overview(
+    [{ site: "yamuna", total: 5, free: 1, reported: now }],
+    [
+      { ...row, id: 1, status: "Pending" },
+      { ...row, id: 2, status: "Conflict", redirected: 1 },
+      { ...row, id: 3, status: "Expired" },
+      { ...row, id: 4, status: "Cancelled" },
+      { ...row, id: 5 },
+      { ...row, id: 6, expires: now + 1 },
+      { ...row, id: 7, expires: now + 5 * minute + 1 },
+      { ...row, id: 8, expires: now },
+      { ...row, id: 9, status: "Declined" },
+    ],
+    now,
+  );
+  assert.equal(result.pending, 1);
+  assert.equal(result.expiring, 2);
+  assert.equal(result.unfulfilled, 2);
+  assert.deepEqual(
+    result.alerts.map((a) => a.target),
+    [6, 5, 1, 3, 9].map((id) => "request-" + id),
+  );
+});
+
+test("hourly and ten-minute charts roll over at IST midnight and exclude future data", () => {
+  const now = Date.parse("2026-12-19T00:00:00+05:30");
+  const start = now - 5 * 60 * minute;
+  assert.equal(firstBucket(now, 60 * minute), start);
+  const points = [start - 1, start, now - 1, now, now + 1].map((start) => ({
+    start,
+    requested: 4,
+    allocated: 0,
+  }));
+  assert.deepEqual(
+    series(points, now, 60).map((p) => p.requested),
+    [4, 0, 0, 0, 4, 4],
+  );
+  assert.deepEqual(
+    series(points, now, 10).map((p) => p.requested),
+    [0, 0, 0, 0, 4, 4],
+  );
+});
+
+test("follow-up demand, approval retries, extensions and check-in do not double count places", (t) => {
+  let now = Date.parse("2026-12-19T10:59:59.999+05:30");
+  t.mock.method(Date, "now", () => now);
+  const db = desk(t);
+  const original = request(db);
+  change(db, 2, { action: "decline", id: original });
+  now++;
+  const id = change(db, 1, {
+    action: "reassign",
+    id: original,
+    site: "ridge",
+  }).id!;
+  const approve = { action: "approve", id };
+  change(db, 3, approve, "ridge_approve");
+  assert.ok(change(db, 3, approve, "ridge_approve").replayed);
+  change(db, 3, { action: "extend", id });
+  change(db, 3, { action: "arrive", id });
+  const data = demandHistory(db, now);
+  assert.deepEqual(series(data, now, 60).slice(-2), [
+    { start: now - 60 * minute, requested: 4, allocated: 0 },
+    { start: now, requested: 0, allocated: 4 },
+  ]);
+});
+
+test("trend query groups beyond the activity limit, bounds both ends and clears on reset", (t) => {
+  const end = Date.parse("2026-12-19T12:00:00+05:30");
+  const first = firstBucket(end, 60 * minute);
+  let now = first - 1;
+  t.mock.method(Date, "now", () => now);
+  const db = desk(t);
+  request(db);
+  for (let i = 0; i < 32; i++) {
+    now++;
+    request(db);
+  }
+  now = end + 1;
+  change(db, 2, { action: "report", site: "yamuna", free: 5 });
+  request(db);
+  assert.deepEqual(
+    demandHistory(db, end).map((p) => ({ ...p })),
+    [{ start: first, requested: 128, allocated: 0 }],
+  );
+  change(db, 4, { action: "reset" });
+  assert.deepEqual(demandHistory(db, now), []);
 });

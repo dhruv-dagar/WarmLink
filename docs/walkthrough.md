@@ -6,10 +6,25 @@ Run `npm run demo` after building to use a fresh in-memory desk. Each browser ta
 
 1. **Volunteer** — Choose Delhi Gate, group size four and family accommodation. Request Yamuna twice to represent two families. The map and list use the same eligibility rules. A blue dot marks the starting point, an amber pin marks the selection, and the detail panel explains eligibility.
 2. **Yamuna operator** — Check the Cedar panel. It evaluates the current role for Yamuna and a comparison shelter using the server's local policy. Approve each request. Expect one hold, one conflict and one free place. The queue shows who made the latest decision and when. A Cedar allow decision still requires enough free places and a current report.
-3. **Coordinator** — Review the network and the two requests. The verified total excludes outdated and missing reports. Use the shortcuts to inspect activity or try the isolated simulator. Times are in IST and use the simulation clock.
+3. **Coordinator** — Review the network and the two requests. The verified total excludes outdated and missing reports. Use the shortcuts to inspect activity or open **Simulation Lab** for a separate race. Times are in IST and use the simulation clock.
 4. **Volunteer** — Select the suggested Ridge follow-up for the conflicting family. The Ridge operator must approve the new request. A pending follow-up holds no places.
 
 Try the same flow at phone width. The operator sees the assigned shelter's report and queue. The coordinator sees reports across the network. The standalone Cedar check uses a fixed Yamuna example. The design uses an original Delhi skyline and a map-first layout informed by [Esri Nearby](https://doc.arcgis.com/en/instant-apps/latest/create-apps/nearby.htm).
+
+## Coordinator command centre
+
+1. Open **Coordinator** on a fresh demo. Expect **62 verified free** at ten shelters, **0% occupancy** and **2 unverified**. Select the Peepal heatmap tile to see its expired report. Neem has no report.
+2. Run the two-family example above through both Yamuna decisions. Expect **58 verified free**, **1 unfulfilled**, **8 requested** and **4 allocated**. Yamuna has one free place. Follow the conflict alert to its request.
+3. Send the Ridge follow-up. Unfulfilled drops to zero and pending rises to one. Have the Ridge operator approve and check in the group. Demand stays at eight, allocations reach eight and occupancy becomes **5%** (four of 84).
+4. Within five minutes of the original approval, click **+5 min** twice. Follow the urgent alert to Yamuna. Another **+5 min** releases the hold. The checked-in group remains at Ridge.
+5. Switch to **Hourly**, open **Simulation Lab**, run a race and replay the winner. Return to **Overview**. The race adds no requests, allocations or activity to the desk.
+
+### How to read the figures
+
+- **Verified free** sums free places at open shelters with reports less than 60 minutes old. **Unverified** counts open shelters with stale or missing reports. The heatmap compares free places to configured operating capacity after maintenance. Closure and verification status take precedence over colour thresholds.
+- **Occupancy** divides checked-in people by configured capacity across all shelters, rounded to a whole percent. Temporary closure stops intake but keeps that capacity in the denominator. Held places reduce availability and count separately in Shelter reports.
+- **Pending** counts requests awaiting decisions. **Expiring holds** counts active holds with five minutes or less left, soonest first in the alerts. **Unfulfilled** counts conflicts, declines and expiries with no follow-up. Cancellations are excluded.
+- **Demand & allocations** counts places, regardless of later checkout or expiry. A linked follow-up adds no new demand. A new hold counts once even if retried or extended. A group placed again after expiry can therefore contribute two allocations. The six intervals start at the times shown in IST. The last interval is partial. History comes from the desk database and clears on demo reset.
 
 ## Map checks
 
@@ -39,7 +54,7 @@ Expired, declined and conflicting requests offer the closest eligible alternativ
 
 ## Test two approvals at once
 
-1. Open **Coordinator → Run race**. Two four-person family requests compete for five places at Yamuna. One hold leaves one free place. The other family sees a conflict and a suggestion for Ridge. Family A or B can win.
+1. Open **Coordinator → Simulation Lab → Run race**. Two four-person family requests compete for five places at Yamuna. One hold leaves one free place. The other family sees a conflict and a suggestion for Ridge. Family A or B can win.
 2. Open **Decision history**, then **Replay winning approval**. The original receipt should return with one place still free and no extra history entry.
 3. Choose **Test 100 rounds** or run `npm run benchmark` in a terminal. Expect 100 holds, 100 conflicts, zero overbookings and 100 valid rounds. The screen shows aggregate metrics and the last pair's details. The command prints a JSON summary and checks the retry.
 4. The coordinator simulator uses a temporary SQLite file. It never resets your desk. The latest simulator run stays available for replay for ten minutes or until a new run replaces it.

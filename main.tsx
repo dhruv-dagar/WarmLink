@@ -24,6 +24,8 @@ import {
   type NetworkTotals,
 } from "./Desks.tsx";
 import "./dilli.css";
+import { CommandCentre, CoordinatorNav } from "./CommandCentre.tsx";
+import type { TrendPoint } from "./overview.ts";
 
 type Report = {
   checks: { label: string; decision: string; expected: string }[];
@@ -113,6 +115,7 @@ const roles = [
 ];
 type Desk = {
   analytics?: NetworkTotals;
+  trends?: TrendPoint[];
   sites: Availability[];
   permissions: Permission[];
   now: number;
@@ -144,6 +147,7 @@ type Desk = {
 };
 function Workspace({ role }: { role: number }) {
   const [data, set] = useState<Desk>();
+  const [lab, select] = useState(false);
   const [offline, setOffline] = useState(false);
   const operator = catalog.find((c) => c.operator === role);
   const assigned = data?.sites.find((s) => s.site === operator?.site);
@@ -340,33 +344,30 @@ function Workspace({ role }: { role: number }) {
             {role === 1
               ? "Find a shelter"
               : role === 4
-                ? "Network overview"
+                ? lab
+                  ? "Simulation Lab"
+                  : "Command centre"
                 : siteName(operator!.site) + " shelter"}
           </h1>
         </div>
         <Skyline />
       </div>
-      {data && role === 4 && (
-        <div className="jump" aria-label="Coordinator shortcuts">
-          <a href="#reports">Shelter reports</a>
-          <a href="#requests">Stay requests</a>
-          <a href="#simulator">Allocation simulator</a>
-          <a href="#activity">Activity</a>
-        </div>
-      )}
+      {data?.analytics && <CoordinatorNav lab={lab} select={select} />}
       {offline && (
         <div role="alert" className="offline">
           Connection lost. Displayed counts may be outdated. Reconnecting…
         </div>
       )}
-      {data && role === 4 && (
+      {data?.analytics && (
+        <div id="simulator" hidden={!lab}>
+          <RacePanel />
+        </div>
+      )}
+      {data?.analytics && !lab && (
         <section className="timeControls">
           <div>
             <strong>Demo clock · +{data.offset} min</strong>
-            <small>
-              Advance all desk holds and reports. The race simulator is
-              separate.
-            </small>
+            <small>Advances holds and reports for all desks.</small>
           </div>
           <div className="controls">
             {[1, 5, 15, 60].map((minutes) => (
@@ -408,7 +409,7 @@ function Workspace({ role }: { role: number }) {
       {!data ? (
         <p>Connecting to the local server…</p>
       ) : (
-        <>
+        <div id="overview" hidden={lab}>
           {role === 1 ? (
             <Finder
               feedback={feedback}
@@ -436,6 +437,14 @@ function Workspace({ role }: { role: number }) {
               }
             />
           ) : null}
+          {data.analytics && (
+            <CommandCentre
+              sites={data.sites}
+              rows={data.rows}
+              now={data.now}
+              points={data.trends ?? []}
+            />
+          )}
           <div className="deskGrid">
             {data.analytics && (
               <div id="reports">
@@ -466,7 +475,12 @@ function Workspace({ role }: { role: number }) {
               </div>
               {!data.rows.length && <footer>No requests yet.</footer>}
               {queue?.map((r) => (
-                <div className="row request" key={r.id}>
+                <div
+                  className="row request"
+                  id={"request-" + r.id}
+                  tabIndex={-1}
+                  key={r.id}
+                >
                   <div>
                     <b>
                       #{r.id} · {siteName(r.site)} · Group of {r.size}
@@ -622,15 +636,8 @@ function Workspace({ role }: { role: number }) {
             )}
             {operator && activity}
           </div>
-          {role === 4 && (
-            <div className="deskGrid">
-              <div id="simulator">
-                <RacePanel />
-              </div>
-              {activity}
-            </div>
-          )}
-        </>
+          {data.analytics && activity}
+        </div>
       )}
     </main>
   );

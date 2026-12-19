@@ -1,4 +1,5 @@
-import { sweep } from "./clock.ts";
+import { firstBucket, intervals, type TrendPoint } from "./overview.ts";
+import { sweep, minute } from "./clock.ts";
 import {
   createServer,
   type IncomingMessage,
@@ -76,6 +77,26 @@ export function app(db: DatabaseSync) {
   return server;
 }
 
+// Keep a bounded series independent of the 30-entry activity feed.
+// Only the original submission counts as demand. Each new hold is an allocation.
+export function demandHistory(db: DatabaseSync, now: number) {
+  const width = intervals[0] * minute;
+  const maxWidth = Math.max(...intervals) * minute;
+  const from = firstBucket(now, maxWidth);
+  return db
+    .prepare(
+      `
+  SELECT CAST(h.at / ? AS INTEGER) * ? AS start,
+    sum(CASE WHEN h.event='Pending' THEN s.size ELSE 0 END) AS requested,
+    sum(CASE WHEN h.event='Held' THEN s.size ELSE 0 END) AS allocated
+  FROM history h JOIN stays s ON h.stay=s.id
+  WHERE h.at BETWEEN ? AND ? AND h.event IN ('Pending','Held')
+  GROUP BY 1 ORDER BY 1
+ `,
+    )
+    .all(width, width, from, now) as TrendPoint[];
+}
+
 async function desk(
   db: DatabaseSync,
   req: IncomingMessage,
@@ -118,6 +139,7 @@ async function desk(
             }))
           : [],
         sites: db.prepare(inventory).all(),
+        trends: network ? demandHistory(db, time.now) : undefined,
         analytics: network
           ? db
               .prepare(

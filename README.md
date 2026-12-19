@@ -42,13 +42,17 @@ Choose **Yamuna operator**. In **Shelter settings**, reduce operating capacity f
 
 The operator desk sorts held groups by arrival deadline. An assigned operator may extend a live hold once by 15 minutes if the shelter is open and verified. Check **Shelter activity** for local changes or **Coordinator** for network totals and recent decisions. [Try the operator walkthrough](docs/walkthrough.md#operator-controls).
 
+## Coordinator command centre
+
+**Overview** shows which shelters can accept a group and which requests need attention. Choose a heatmap tile to jump to its report, or follow an alert to the specific request. The chart counts places requested and allocated in six intervals on the Delhi clock. **Simulation Lab** runs the two-worker race separately from the shared desk. [Check the figures](docs/walkthrough.md#coordinator-command-centre).
+
 ## Try the two-family scenario
 
 1. In **Volunteer**, keep Delhi Gate and group size 4. Select **Family accommodation**. Lotus has only two places and Peepal needs verification. Request Yamuna twice, once per family. Both requests are pending. All five places are still free.
 2. Open another tab as **Yamuna operator**. Cedar allows Yamuna and denies Ridge. Approve both requests. Check for one **Held**, one **Conflict** and **1 of 5** free.
 3. Back in **Volunteer**, choose **Request Ridge for 4** on the conflict. Ridge has eight places free until its own operator approves the new request.
 4. In **Coordinator**, advance the clock by **+15 min**. The Yamuna hold expires. Five places are free again. Reload twice to check that the count stays at five.
-5. Choose **Test 100 rounds** and then **Replay winning approval**. The race uses its own temporary database. The ordinary queue stays intact.
+5. Open **Simulation Lab**. Choose **Test 100 rounds** and then **Replay winning approval**. The race uses its own temporary database. The ordinary queue stays intact.
 
 The two clicks in the desk show the workflow. The simulator releases two workers together to test concurrent decisions. [More scenarios](docs/walkthrough.md) cover arrival, checkout, verification, map controls and interrupted requests.
 

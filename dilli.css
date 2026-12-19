@@ -429,7 +429,6 @@ nav {
 [id] {
   scroll-margin-block-start: 18px;
 }
-.jump,
 .capacity {
   display: flex;
   align-items: center;
@@ -439,24 +438,6 @@ nav {
   border-radius: 5px;
   color: var(--paper);
   padding: 16px 22px;
-}
-.jump {
-  margin-bottom: 18px;
-  gap: 10px 32px;
-}
-.jump a {
-  color: var(--paper);
-  font-weight: 700;
-  font-size: 14px;
-  text-decoration: none;
-}
-.jump a:hover {
-  text-decoration: underline;
-  text-underline-offset: 5px;
-}
-.jump a:after {
-  content: " ↓";
-  color: var(--accent);
 }
 .capacity {
   justify-content: space-between;
@@ -688,15 +669,6 @@ nav {
     justify-content: space-between;
     gap: 8px;
   }
-  .jump {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 14px;
-    padding: 16px;
-  }
-  .jump a {
-    font-size: 13px;
-  }
   .request {
     font-size: 14px;
   }
@@ -772,13 +744,6 @@ nav {
   }
   .capacity button,
   .available span {
-    font-size: 12px;
-  }
-  .jump {
-    padding: 12px;
-    column-gap: 6px;
-  }
-  .jump a {
     font-size: 12px;
   }
   .legend {

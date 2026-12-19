@@ -88,6 +88,7 @@ function init(db: DatabaseSync) {
  CREATE TABLE IF NOT EXISTS reports(site TEXT PRIMARY KEY REFERENCES shelters(site),reported INTEGER) STRICT;
  CREATE TABLE IF NOT EXISTS stays(id INTEGER PRIMARY KEY AUTOINCREMENT,site TEXT REFERENCES shelters(site),size INTEGER NOT NULL CHECK(size>0),status TEXT NOT NULL) STRICT;
  CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY,stay INTEGER,actor INTEGER,event TEXT,at INTEGER) STRICT;
+ CREATE INDEX IF NOT EXISTS history_trends ON history(at) WHERE event IN ('Pending','Held');
  CREATE INDEX IF NOT EXISTS history_by_stay ON history(stay,id);
  `);
   // Replace the original view once, atomically, including on existing desks.

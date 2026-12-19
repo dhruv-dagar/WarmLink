@@ -200,7 +200,12 @@ export function Network({
         const Icon =
           s.asked != null ? CircleAlert : current ? CheckCircle2 : Clock3;
         return (
-          <div className="networkRow" key={s.site}>
+          <div
+            className="networkRow"
+            id={"report-" + s.site}
+            tabIndex={-1}
+            key={s.site}
+          >
             <b>
               <Icon size={17} className={current ? "current" : ""} />
               {siteName(s.site)}
