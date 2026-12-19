@@ -171,6 +171,7 @@ export function CityMap({
       maxBoundsViscosity: 1,
       maxZoom: 16,
       zoomAnimation: false,
+      inertia: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
       markerZoomAnimation: false,
       scrollWheelZoom: true,
       preferCanvas: true,
@@ -353,6 +354,7 @@ export function CityMap({
               className={"marker" + (m.reasons.length ? " excluded" : "")}
               aria-pressed={m.site === focus.site}
               aria-label={"Inspect " + m.site}
+              aria-description={m.reasons.join(", ") || m.free + " places free"}
               title={
                 m.site + " · " + (m.reasons.join(" · ") || m.free + " free")
               }

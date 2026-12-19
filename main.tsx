@@ -145,9 +145,17 @@ type Desk = {
     at: number;
   }[];
 };
-function Workspace({ role }: { role: number }) {
+function Workspace({
+  role,
+  lab,
+  select,
+}: {
+  role: number;
+  lab: boolean;
+  select: (lab: boolean) => void;
+}) {
   const [data, set] = useState<Desk>();
-  const [lab, select] = useState(false);
+
   const [offline, setOffline] = useState(false);
   const operator = catalog.find((c) => c.operator === role);
   const assigned = data?.sites.find((s) => s.site === operator?.site);
@@ -278,7 +286,7 @@ function Workspace({ role }: { role: number }) {
       })
     : data?.rows;
   const activity = data && (
-    <section id="activity">
+    <section id="activity" tabIndex={-1}>
       <div className="top">
         <strong>{operator ? "Shelter activity" : "Recent activity"}</strong>
       </div>
@@ -359,7 +367,7 @@ function Workspace({ role }: { role: number }) {
         </div>
       )}
       {data?.analytics && (
-        <div id="simulator" hidden={!lab}>
+        <div id="simulator" tabIndex={-1} hidden={!lab}>
           <RacePanel />
         </div>
       )}
@@ -447,7 +455,7 @@ function Workspace({ role }: { role: number }) {
           )}
           <div className="deskGrid">
             {data.analytics && (
-              <div id="reports">
+              <div id="reports" tabIndex={-1}>
                 <Network
                   sites={data.sites}
                   now={data.now}
@@ -477,6 +485,8 @@ function Workspace({ role }: { role: number }) {
               {queue?.map((r) => (
                 <div
                   className="row request"
+                  role="group"
+                  aria-label={"Request " + r.id + " at " + siteName(r.site)}
                   id={"request-" + r.id}
                   tabIndex={-1}
                   key={r.id}
@@ -733,13 +743,17 @@ function App() {
   const [role, set] = useState(
     roles[Number(sessionStorage.role) - 1] ? Number(sessionStorage.role) : 1,
   );
+  const [lab, select] = useState(false);
+  useEffect(() => {
+    document.title = "WarmLink · " + (lab ? "Simulation Lab" : roles[role - 1]);
+  }, [role, lab]);
   return (
     <>
       <nav>
         <Brand />
         {role !== 5 && (
-          <a className="skip" href="#requests">
-            Skip to stay requests
+          <a className="skip" href={lab ? "#simulator" : "#requests"}>
+            {lab ? "Skip to simulator" : "Skip to stay requests"}
           </a>
         )}
 
@@ -749,6 +763,7 @@ function App() {
             value={role}
             onChange={(e) => {
               sessionStorage.role = e.target.value;
+              select(false);
               set(Number(e.target.value));
               window.scrollTo(0, 0);
             }}
@@ -761,7 +776,11 @@ function App() {
           </select>
         </label>
       </nav>
-      {role === 5 ? <Access /> : <Workspace key={role} role={role} />}
+      {role === 5 ? (
+        <Access />
+      ) : (
+        <Workspace key={role} role={role} lab={lab} select={select} />
+      )}
     </>
   );
 }

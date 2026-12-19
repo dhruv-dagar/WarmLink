@@ -1,5 +1,5 @@
 import { minute } from "./clock.ts";
-import { needsVerification, type Availability } from "./matching.ts";
+import { siteName, needsVerification, type Availability } from "./matching.ts";
 
 export type QueueItem = {
   id: number;
@@ -73,6 +73,7 @@ export function overview(
   const alerts: AlertItem[] = [];
   const targets = new Map(sites.map((s) => [s.site, s]));
   let free = 0,
+    held = 0,
     operating = 0,
     checked = 0,
     unverified = 0,
@@ -83,7 +84,8 @@ export function overview(
   for (const row of rows) {
     const site = targets.get(row.site);
     const target = "request-" + row.id;
-    const title = "#" + row.id + " · " + row.site + " · Group of " + row.size;
+    const title =
+      "#" + row.id + " · " + siteName(row.site) + " · Group of " + row.size;
     if (
       row.status === "Held" &&
       row.expires !== null &&
@@ -135,6 +137,7 @@ export function overview(
     // A closure blocks intake. Existing occupants still need their beds.
     operating += s.total - (s.unavailable ?? 0);
     checked += s.checked ?? 0;
+    held += s.held ?? 0;
     const status = heat(s, now);
     const target = "report-" + s.site;
     if (status === "closed") continue;
@@ -142,7 +145,7 @@ export function overview(
       unverified++;
       alerts.push({
         level: s.asked != null ? "Review" : "Report",
-        title: s.site,
+        title: siteName(s.site),
         detail:
           s.asked != null
             ? "Volunteer requested verification"
@@ -166,6 +169,7 @@ export function overview(
     verified,
     operating,
     checked,
+    held,
     occupancy: operating ? Math.round((100 * checked) / operating) : null,
     pending,
     expiring,

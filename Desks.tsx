@@ -12,6 +12,7 @@ import {
   ageLabel,
   warning,
   needsVerification,
+  siteName,
   type Availability,
 } from "./matching.ts";
 
@@ -35,9 +36,7 @@ export function Stamp({ ms }: { ms: number }) {
   );
 }
 
-export function siteName(site: string) {
-  return site.charAt(0).toUpperCase() + site.slice(1);
-}
+export { siteName } from "./matching.ts";
 export type Permission = { site: string; allowed: boolean };
 
 function Report({ site, now }: { site: Availability; now: number }) {

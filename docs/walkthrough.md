@@ -92,3 +92,10 @@ Capacity changes use a revision number. When two operators submit edits against 
 - `BEGIN IMMEDIATE` acquires the SQLite write lock before the capacity check. The hold, activity entry and retry receipt commit together. Free places derive from held and checked-in stays. An injected database failure in the test suite verifies rollback.
 - Each desk POST requires an `Idempotency-Key` of 8–128 ASCII letters, digits, hyphens or underscores. The key is scoped to the demo actor. A repeated operation returns the original receipt and the current queue. A different payload with the same key is refused. A capacity conflict returns HTTP 409 with a saved decision.
 - Use **Retry safely** after an interrupted response in the same tab. A separate click on Request stay starts a new request. Receipts persist after restarts and demo resets to prevent delayed replays. A fresh database clears all receipts. Demo actors share the same local queue.
+
+## Keyboard review
+
+1. In **Volunteer**, tab to the starting point. Search for Dwarka, use the arrow keys and press Enter. Focus stays on the search field. Open the suggestions again and press Escape to keep the selected place.
+2. Tab to group size. Clear the number and check the validation message. Restore four, choose Delhi Gate and enable family accommodation.
+3. Use **Skip map to shelter details**. Check the estimated walk and its warning. Select a different shelter from the list with the keyboard and check that focus returns to its details.
+4. In **Coordinator**, open **Simulation Lab**. Tab from the top of the page and use **Skip to simulator**. Return to **Overview** and check that **Skip to stay requests** reaches the queue.

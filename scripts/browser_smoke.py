@@ -1,5 +1,7 @@
 """Optional browser release check. Run after npm run build. See docs/verification.md."""
+import gzip
 import os
+from urllib.request import Request, urlopen
 from pathlib import Path
 from subprocess import PIPE, Popen
 from tempfile import TemporaryDirectory
@@ -28,6 +30,21 @@ def exercise(browser, url):
         page.get_by_label("Demo role").select_option(role)
         return page
 
+    # The local server must keep dynamic state fresh, even while caching Vite assets.
+    with urlopen(url + "/") as response:
+        assert response.headers["Cache-Control"] == "no-store"
+    for asset in sorted((ROOT / "dist/assets").glob("*.js")):
+        path = url + "/assets/" + asset.name
+        with urlopen(Request(path, headers={"Accept-Encoding": "gzip"})) as response:
+            assert response.headers["Content-Encoding"] == "gzip"
+            assert response.headers["Vary"] == "Accept-Encoding"
+            assert "immutable" in response.headers["Cache-Control"]
+            assert gzip.decompress(response.read()) == asset.read_bytes()
+        with urlopen(Request(path, headers={"Accept-Encoding": "gzip;q=0"})) as response:
+            assert response.headers.get("Content-Encoding") is None
+            assert response.read() == asset.read_bytes()
+    print("Static compression, identity fallback and cache headers passed")
+
     volunteer = session("1", 375)
     yamuna = session("2", 1280)
     coordinator = session("4", 1024)
@@ -41,6 +58,12 @@ def exercise(browser, url):
     print("Cedar diagnostic and operator comparison passed")
 
     start = volunteer.get_by_role("combobox", name="Starting point")
+    start.fill("bogus")
+    start.press("Escape")
+    expect(start).to_be_focused()
+    expect(start).to_have_value("Delhi Gate")
+    start.press("ArrowDown")
+    expect(start).to_have_attribute("aria-expanded", "true")
     start.fill("dWa")
     volunteer.get_by_role("option", name="Dwarka").tap()
     expect(volunteer.locator(".detail h2")).to_contain_text("amaltas", ignore_case=True)
@@ -49,6 +72,16 @@ def exercise(browser, url):
     start.fill("nare")
     start.press("Enter")
     expect(volunteer.locator(".detail h2")).to_contain_text("kesar", ignore_case=True)
+    expect(start).to_be_focused()
+    start.press("Tab")
+    group = volunteer.get_by_label("Group size")
+    expect(group).to_be_focused()
+    group.fill("0")
+    expect(group).to_have_attribute("aria-invalid", "true")
+    expect(volunteer.locator(".detail button")).to_have_count(0)
+    group.fill("4")
+    volunteer.get_by_text("Skip map to shelter details").press("Enter")
+    expect(volunteer.locator("#selected-shelter")).to_be_focused()
     canvas = volunteer.locator(".canvas")
     canvas.tap(position={"x": 100, "y": 220})
     expect(start).to_have_value("Pin near Narela")
@@ -129,6 +162,9 @@ def exercise(browser, url):
 
     button(coordinator, "Simulation Lab").click()
     expect(chart).to_be_hidden()
+    expect(coordinator).to_have_title("WarmLink · Simulation Lab")
+    coordinator.get_by_text("Skip to simulator", exact=True).press("Enter")
+    expect(coordinator.locator("#simulator")).to_be_focused()
     button(coordinator, "Run race").click()
     expect(coordinator.get_by_text("1 / 1 round passed")).to_be_visible()
     button(coordinator, "Replay winning approval").click()

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { app, canConfirm, openDb } from "./app.ts";
+import { acceptsGzip, app, canConfirm, openDb } from "./app.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { once } from "node:events";
@@ -31,6 +31,13 @@ test("SQLite persists changes without reseeding over them", () => {
   db.close();
   rmSync(dir, { recursive: true });
 });
+test("gzip requires explicit support with a positive quality", () => {
+  assert.equal(acceptsGzip(), false);
+  assert.equal(acceptsGzip("br, deflate"), false);
+  assert.equal(acceptsGzip("gzip;q=0, *;q=1"), false);
+  assert.equal(acceptsGzip("GZIP; q=0.5, br"), true);
+  assert.equal(acceptsGzip("deflate, gzip"), true);
+});
 test("read-only health API and private file isolation", async (t) => {
   const db = openDb(":memory:");
   const server = app(db).listen(0, "127.0.0.1");
@@ -42,7 +49,9 @@ test("read-only health API and private file isolation", async (t) => {
   const addr = server.address();
   assert(addr && typeof addr === "object");
   const base = "http://127.0.0.1:" + addr.port;
-  const { checks } = await (await fetch(base + "/api/health")).json();
+  const health = await fetch(base + "/api/health");
+  assert.equal(health.headers.get("cache-control"), "no-store");
+  const { checks } = await health.json();
   assert.deepEqual(
     checks.map((x: { decision: string }) => x.decision),
     ["Deny", "Allow", "Deny", "Deny"],

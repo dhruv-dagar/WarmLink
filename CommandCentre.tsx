@@ -156,7 +156,13 @@ export function CommandCentre({
     {
       label: "Occupancy",
       value: summary.occupancy === null ? "—" : summary.occupancy + "%",
-      hint: summary.checked + " checked in / " + summary.operating,
+      hint:
+        summary.checked +
+        "/" +
+        summary.operating +
+        " checked in · " +
+        summary.held +
+        " held",
       Icon: Users,
     },
     {
